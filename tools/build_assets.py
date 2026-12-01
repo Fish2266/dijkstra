@@ -104,7 +104,14 @@ def main():
     skin = load('entity/villager/villager.png')
     biome = load('entity/villager/type/plains.png')
     job = load('entity/villager/profession/farmer.png')
-    save(villager_front([skin, biome, job]), 'villager.png', 4)
+    villager = villager_front([skin, biome, job])
+    save(villager, 'villager.png', 4)
+    # Favicon: the villager's head (8x10 face with nose), centred on a transparent square, scaled with
+    # whole-pixel steps so it stays crisp: 32px for browser tabs, 180px for phone home screens.
+    head = Image.new('RGBA', (10, 10))
+    head.alpha_composite(crop(villager, 4, 0, 8, 10), (1, 0))
+    head.resize((30, 30), Image.NEAREST).crop((-1, -1, 31, 31)).save(os.path.join(OUT, 'favicon-32.png'))
+    head.resize((170, 170), Image.NEAREST).crop((-5, -5, 175, 175)).save(os.path.join(OUT, 'favicon-180.png'))
     save(zombie_front(load('entity/zombie/zombie.png')), 'zombie.png', 4)
     save(crop(load('entity/skeleton/skeleton.png'), 8, 8, 8, 8), 'skeleton.png', 4)
     save(crop(load('entity/creeper/creeper.png'), 8, 8, 8, 8), 'creeper.png', 4)
