@@ -1,10 +1,12 @@
 # Villager Escape
 
-A browser game that teaches **Dijkstra's shortest-path algorithm**. A villager runs home from a zombie across a map of trails. Each trail costs hearts (lava, cactus, skeletons, creepers) or gives some back (food). Reach home with the fewest hearts lost to earn 3 stars.
+A browser game that teaches **Dijkstra's shortest-path algorithm**. A villager runs home from a zombie across a map of trails. Each trail costs hearts (lava, cactus, creepers, wardens) or gives some back (food). Reach home with the fewest hearts lost to earn 3 stars.
 
-Sprites are built from a custom Minecraft-style texture pack.
+Sprites and the font are built from a custom Minecraft-style resource pack.
 
-## Play it
+**Play it:** https://fish2266.github.io/dijkstra/
+
+## Run it locally
 
 It's a static site with no build step. Serve the folder and open it:
 
@@ -23,44 +25,63 @@ Then visit http://localhost:8000. Any static host works (GitHub Pages, Netlify, 
 | Hearts a trail costs | Edge weight |
 | Signpost number | Tentative distance |
 | Lit torch | Finalized node |
-| Frontier hotbar | Priority queue |
+| Hotbar in Dijkstra's notebook | Priority queue |
 | Gold footprints | Predecessor pointers |
 | Signpost dropping | Edge relaxation |
 
+### Walk and Plan
+
+Two tabs decide what clicking the map does, and a strip above the map always says which one is on.
+
+- **Walk**: click a glowing spot to walk the trail to it. The spyglass shows the best next step (limits you to 2 stars). When the zombie changes the map, the Walk card says your plan is out of date and offers **Re-plan from here**.
+- **Plan with Dijkstra**: click spots to light torches, Dijkstra's way. The plan card tells you exactly which spot to light next, shows progress, and explains the rules under "How Dijkstra plans". **Light the next torch for me** and **Finish the plan for me** do it for you (limits you to 2 stars). Once the house is lit, the game switches back to Walk with gold footprints on the cheapest route.
+
+On levels that require planning, the Walk tab stays locked until your plan reaches the house.
+
 ### Levels
 
-**Learning**
+| # | Level | What's new |
+|---|---|---|
+| 1 | The Meadow | Walk and add up costs |
+| 2 | Lava Fields | The cheapest next trail is a trap (greedy loses) |
+| 3 | The Torch Trail | Plan by hand before walking |
+| 4 | Night of the Zombie | Lava every 2 moves: re-plan |
+| 5 | The Cursed Orchard | A negative rail breaks Dijkstra |
+| 6 | The Labyrinth | 20 trails, 9 hearts, greedy loses 21 |
+| 7 | The Deep Mine | 14-spot maze, plan by hand, 1 heart to spare |
+| 8 | Blood Moon | Lava after every move |
+| 9 | Nether Rails | Several negative rails |
+| 10 | Frozen Peaks | Short routes cost twice the best |
+| 11 | Desert Temple | Plan 14 spots; greedy costs more hearts than you have |
+| 12 | Mangrove Swamp | Witches, slime and the zombie |
+| 13 | Badlands Rails | Dijkstra fooled 3 times |
+| 14 | Ocean Monument | 8-trail best route; greedy costs 24 |
+| 15 | Mushroom Fields | Lava every move on a 14-spot map |
+| 16 | Ancient City | 10 signpost corrections, 1 heart to spare, wardens |
+| 17 | Crimson Forest | Dijkstra's route costs 7 more than the best |
+| 18 | Warped Forest | Plan, then re-plan every move, 1 heart to spare |
+| 19 | The End | Negative rails and the zombie together |
+| 20 | The Final Escape | Everything at once; one wasted heart ends it |
 
-1. **The Meadow**: walk and add up costs.
-2. **Lava Fields**: the greedy "cheapest next trail" choice loses.
-3. **The Torch Trail**: you run Dijkstra by hand before walking. Picking the wrong spot explains why.
-4. **Night of the Zombie**: every 2 moves the zombie pours lava on your cheapest route, so you re-plan.
-5. **The Cursed Orchard**: a one-way rail with a negative weight breaks Dijkstra, and the game shows exactly where.
-
-**Hard**
-
-6. **The Labyrinth**: 10 spots, 20 trails, 9 hearts. The cheapest route takes 6 trails; the direct-looking routes cost almost double, and greedy walking loses 21 hearts.
-7. **The Deep Mine**: a 14-spot maze you must plan by hand. The best route costs 9 and you have 11 hearts, so you can waste only one.
-8. **Blood Moon**: the zombie pours lava after every move. Re-planning every step gets you home with 2 hearts left; sticking to your first plan always runs out.
-9. **Nether Rails**: four one-way rails, two with negative weights. Dijkstra's answer is 3 hearts worse than the true best, which rides two rails.
-
-The hard levels' item placements come from `tools/gen_levels.js`, which searches thousands of random maps and keeps only ones that pass strict difficulty rules (see below).
+Each level has its own ground, trails and theme (snow, desert, swamp, ocean, deep dark, Nether, End). Levels 4 and 6–20 come from `tools/gen_levels.js`, which searches thousands of random maps and keeps only ones that pass strict difficulty rules, getting stricter level by level.
 
 ### Rules worth knowing
 
-- **Stars** are judged per step. A step is perfect if it was the cheapest choice available at that moment. This stays fair when the zombie changes the map. Watching Dijkstra or using the spyglass caps you at 2 stars; planning by hand is free.
+- **Stars** are judged per step. A step is perfect if it was the cheapest choice available at that moment. This stays fair when the zombie changes the map.
 - **The zombie** follows one step behind. Stepping back onto the spot you just left gets you caught, and scoring takes this into account: "cheapest" always means cheapest without stepping straight back.
-- **Zombie sabotage** pours lava on the next trail of your cheapest route from where you stand. Players who keep an old plan walk into it; players who re-plan can go around. It's deterministic, so heart budgets can be checked exactly.
+- **Zombie sabotage** pours lava on the next trail of your cheapest route from where you stand. Players who keep an old plan walk into it; players who re-plan can go around. It's deterministic, so heart budgets are checked exactly.
+- **Rails** are one-way and free to ride. Food on a rail can make its weight negative; only rails may be negative, so there are no loops that give hearts forever.
 - Repeated items on a trail stack in one slot with a count, like a Minecraft inventory.
 
 ## Files
 
 - `index.html`, `style.css`: page and look
-- `levels.js`: level maps, trail items and their heart values
+- `levels.js`: level maps, trail items and their heart values, level options
 - `graph.js`: graph logic shared by the game and the tools: edge weights, true best routes (Bellman-Ford), step-by-step Dijkstra, zombie-aware step costs, sabotage, label layout
-- `game.js`: game loop, rendering, planner, animations
-- `assets/`: sprites built from the texture pack
-- `tools/build_assets.py`: rebuilds `assets/` from the texture pack in `_src/textures`
+- `game.js`: game loop, rendering, Walk/Plan modes, animations
+- `assets/`: sprites; `assets/fonts/`: the pack's font as web fonts
+- `tools/build_assets.py`: rebuilds the sprites from the resource pack's textures
+- `tools/build_font.py`: turns the pack's bitmap font into web fonts (regular and bold)
 - `tools/check_levels.js`: checks every level's rules and layout
 - `tools/gen_levels.js`: searches for hard levels
 - `tools/sim.js`: plays zombie levels as a re-planning player and as one who never re-plans
@@ -80,6 +101,8 @@ This fails if:
 
 It also prints the best route, Dijkstra's answer and the greedy route for each level.
 
+With the site served on port 8765:
+
 ```bash
 python3 -m http.server 8765
 ```
@@ -88,30 +111,38 @@ python3 -m http.server 8765
 node tools/playtest.js
 ```
 
-With the site served on port 8765, the playtest checks star scoring, the planner, the zombie and its animation, both cursed levels, best play on every hard level, restarting mid-walk and the phone layout, and fails on any console error.
+The playtest plays best strategy on every level from 6 to 20 (each must earn 3 stars), and checks star scoring, the Walk/Plan controls, plan help, stale plans, the zombie and its animation, both cursed tutorial levels, the pack font, phone and tablet layouts, and console errors.
 
 ## Adding a level
 
 Add an entry to `LEVELS` in `levels.js`:
 - `nodes`: `x` 0–1000, `y` 0–600
 - `edges`: `items` from `ITEMS`
-- optional: `hearts` (starting hearts), `scoutRequired`, `night`, `sabotageEvery`, `cursed`
+- optional: `hearts`, `scoutRequired`, `sabotageEvery`, `cursed`, `ground`, `path`, `tint` (documented at the top of `levels.js`)
 - trail labels place themselves; set `t` (0–1) on an edge to pin its label
 
 Then run `node tools/check_levels.js`. Only one-way rails may have a negative total, or Dijkstra's guarantee (and the game's scoring) breaks.
 
-To generate a hard level instead, add a map shape and a rule to `tools/gen_levels.js`, then:
+To generate a hard level instead, add a rule to `tools/gen_levels.js` (the `spec({...})` format documents every option), then:
 
 ```bash
 node tools/gen_levels.js <rule-name>
 ```
 
-It prints the hardest passing trails as JSON. When nothing passes, it lists why candidates were rejected.
+It prints the hardest passing map's measurements and trails as JSON. When nothing passes, it lists why candidates were rejected.
 
-## Rebuilding sprites
+## Rebuilding sprites and the font
 
-The texture pack isn't in the repository. Unzip it to `_src/textures`, then:
+The resource pack isn't in the repository. Unzip its `textures` folder to `_src/textures` and its `font` folder to `_src/font`, then:
+
+```bash
+pip install pillow fonttools brotli
+```
 
 ```bash
 python3 tools/build_assets.py
+```
+
+```bash
+python3 tools/build_font.py
 ```

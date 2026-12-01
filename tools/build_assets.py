@@ -4,7 +4,6 @@ Run from the project root:  python3 tools/build_assets.py
 Reads _src/textures (the unzipped texture pack) and writes assets/.
 """
 import os
-import shutil
 from PIL import Image
 
 SRC = '_src/textures'
@@ -96,8 +95,11 @@ def house():
 
 
 def main():
-    shutil.rmtree(OUT, ignore_errors=True)
-    os.makedirs(OUT)
+    # Clear old sprites only: assets/fonts is built separately by tools/build_font.py.
+    os.makedirs(OUT, exist_ok=True)
+    for f in os.listdir(OUT):
+        if f.endswith('.png'):
+            os.remove(os.path.join(OUT, f))
 
     skin = load('entity/villager/villager.png')
     biome = load('entity/villager/type/plains.png')
@@ -129,10 +131,71 @@ def main():
 
     for name in ['full', 'container', 'absorbing_full']:
         save(load(f'gui/sprites/hud/heart/{name}.png'), f'heart_{name}.png', 3)
+    # The torch texture is mostly empty space; crop to the torch itself for use as a small icon.
+    save(crop(load('block/torch.png'), 6, 5, 4, 11), 'torch_icon.png', 4)
     for name in ['hotbar', 'hotbar_selection']:
         save(load(f'gui/sprites/hud/{name}.png'), name + '.png', 2)
 
+    themed()
     print('built', len(os.listdir(OUT)), 'sprites in', OUT)
+
+
+# ---------- level themes ----------
+# Ground tiles are saved at 16px (the board scales them to 64px); trail tiles at 32px.
+GROUNDS = ['coarse_dirt', 'podzol_top', 'moss_block', 'stone', 'netherrack', 'snow', 'sand', 'mud', 'red_sand',
+           'prismarine', 'mycelium_top', 'cobbled_deepslate', 'crimson_nylium', 'warped_nylium', 'end_stone',
+           'obsidian']
+PATHS = ['gravel', 'cobblestone', 'soul_soil', 'packed_ice', 'cut_sandstone', 'mud_bricks', 'orange_terracotta',
+         'dark_prismarine', 'dirt', 'deepslate_tiles', 'nether_bricks', 'basalt_top', 'end_stone_bricks',
+         'polished_blackstone_bricks']
+# Blocks for spots on the themed levels (saved at 32px like the other spot blocks).
+SPOT_BLOCKS = ['spruce_planks', 'spruce_log', 'packed_ice', 'blue_ice', 'ice', 'calcite', 'tuff', 'barrel_side',
+               'powder_snow', 'cut_sandstone', 'chiseled_sandstone', 'sandstone_top', 'red_sand', 'gold_block',
+               'lapis_block', 'emerald_block', 'diamond_block', 'redstone_block', 'orange_terracotta', 'terracotta',
+               'bone_block_side', 'mangrove_log', 'mud_bricks', 'mangrove_roots_top', 'slime_block', 'moss_block',
+               'clay', 'mud', 'brown_mushroom_block', 'red_mushroom_block', 'mushroom_stem', 'jack_o_lantern',
+               'acacia_log', 'target_side', 'cobblestone', 'prismarine_bricks', 'dark_prismarine', 'sea_lantern',
+               'tube_coral_block', 'brain_coral_block', 'bubble_coral_block', 'fire_coral_block', 'horn_coral_block',
+               'sponge', 'wet_sponge', 'dried_kelp_side', 'shroomlight', 'dirt', 'mycelium_top', 'beehive_front',
+               'deepslate_tiles', 'sculk_catalyst_top', 'sculk_shrieker_top', 'reinforced_deepslate_top',
+               'cobbled_deepslate', 'chiseled_stone_bricks', 'lodestone_top', 'amethyst_block', 'end_portal_frame_top',
+               'crimson_stem', 'nether_wart_block', 'crimson_nylium', 'nether_bricks', 'red_nether_bricks',
+               'gilded_blackstone', 'blackstone', 'magma', 'glowstone', 'respawn_anchor_side0', 'crying_obsidian',
+               'warped_stem', 'warped_wart_block', 'warped_nylium', 'basalt_top', 'soul_soil', 'end_stone_bricks',
+               'purpur_block', 'chorus_flower', 'obsidian', 'dragon_egg', 'end_stone', 'quartz_block_top',
+               'beacon', 'smooth_basalt', 'stone']
+# Hazard faces: (output name, skin, x, y, w, h) — the front of each mob's head.
+FACES = [('husk', 'entity/zombie/husk.png', 8, 8, 8, 8), ('stray', 'entity/skeleton/stray.png', 8, 8, 8, 8),
+         ('drowned', 'entity/zombie/drowned.png', 8, 8, 8, 8), ('wither_skeleton', 'entity/skeleton/wither_skeleton.png', 8, 8, 8, 8),
+         ('enderman', 'entity/enderman/enderman.png', 8, 8, 8, 8), ('piglin', 'entity/piglin/piglin.png', 8, 8, 10, 8),
+         ('spider', 'entity/spider/spider.png', 40, 12, 8, 8), ('slime', 'entity/slime/slime.png', 6, 6, 6, 6),
+         ('warden', 'entity/warden/warden.png', 10, 42, 16, 16), ('blaze', 'entity/blaze/blaze.png', 8, 8, 8, 8),
+         ('witch', 'entity/witch/witch.png', 8, 8, 8, 10)]
+ITEMS = ['pufferfish', 'sweet_berries', 'glow_berries', 'cooked_cod', 'mushroom_stew', 'golden_carrot', 'chorus_fruit',
+         'honey_bottle', 'cake']
+
+
+def square(im):
+    """Pad a non-square crop (piglin snout, witch face) onto a transparent square, centered."""
+    side = max(im.size)
+    out = Image.new('RGBA', (side, side))
+    out.alpha_composite(im, ((side - im.width) // 2, (side - im.height) // 2))
+    return out
+
+
+def themed():
+    for name in GROUNDS:
+        save(first_frame(load(f'block/{name}.png')), 'ground_' + name.replace('_top', '') + '.png')
+    for name in PATHS:
+        save(first_frame(load(f'block/{name}.png')), 'path_' + name.replace('_top', '') + '.png', 2)
+    for name in SPOT_BLOCKS:
+        out = name.replace('_top', '').replace('_side0', '').replace('_side', '').replace('_front', '')
+        save(first_frame(load(f'block/{name}.png')), out + '.png', 2)
+    for name, skin, x, y, w, h in FACES:
+        face = square(crop(load(skin), x, y, w, h)).resize((16, 16), Image.NEAREST)
+        save(face, name + '.png', 2)
+    for name in ITEMS:
+        save(load(f'item/{name}.png'), name + '.png', 2)
 
 
 if __name__ == '__main__':

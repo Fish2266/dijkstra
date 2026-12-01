@@ -5,9 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Villager Escape</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="preload" href="assets/fonts/pack-regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -25,7 +23,8 @@
 
   <main class="game">
     <section class="board-col">
-      <div class="board-frame">
+      <div class="board-frame" id="boardFrame">
+        <div class="board-mode" id="boardMode" aria-live="polite"></div>
         <svg id="board" viewBox="0 0 1000 600" role="img" aria-label="Map of trails between locations"></svg>
       </div>
       <div class="chat" id="chat" aria-live="polite"></div>
@@ -40,21 +39,52 @@
         <div class="hud-stats" id="stats"></div>
       </div>
 
-      <div class="slot-box">
+      <div class="slot-box mode-box">
         <h2 id="levelName">Level</h2>
-        <p id="levelHint" class="hint-line"></p>
-        <div class="actions">
-          <button class="mc-btn" id="btnScout" type="button">Plan with Dijkstra</button>
-          <button class="mc-btn" id="btnWatch" type="button">Watch Dijkstra</button>
-          <button class="mc-btn" id="btnHint" type="button"><img src="assets/spyglass.png" alt=""> Spyglass hint</button>
+        <div class="mode-tabs" role="tablist" aria-label="What clicking the map does">
+          <button class="mode-tab" id="tabWalk" type="button" role="tab" aria-controls="walkCard"><img src="assets/villager.png" alt=""> Walk</button>
+          <button class="mode-tab" id="tabPlan" type="button" role="tab" aria-controls="planCard"><img src="assets/torch_icon.png" alt=""> Plan with Dijkstra</button>
+        </div>
+
+        <div id="walkCard" class="mode-card" role="tabpanel" aria-labelledby="tabWalk">
+          <p id="walkStatus" class="status"></p>
+          <div class="actions">
+            <button class="mc-btn primary" id="btnReplan" type="button" hidden>Re-plan from here</button>
+            <button class="mc-btn" id="btnHint" type="button"><img src="assets/spyglass.png" alt=""> Show best next step</button>
+          </div>
+          <p class="fine">The spyglass limits you to 2 stars.</p>
+        </div>
+
+        <div id="planCard" class="mode-card" role="tabpanel" aria-labelledby="tabPlan" hidden>
+          <div class="plan-progress">
+            <div class="plan-bar"><span id="planBar"></span></div>
+            <span id="planCount"></span>
+          </div>
+          <p id="planStep" class="status"></p>
+          <div class="actions">
+            <button class="mc-btn" id="btnAutoStep" type="button">Light the next torch for me</button>
+            <button class="mc-btn" id="btnAutoFinish" type="button">Finish the plan for me</button>
+          </div>
+          <p class="fine">Lighting torches yourself is free. Help from Dijkstra limits you to 2 stars.</p>
+          <details class="rules">
+            <summary>How Dijkstra plans</summary>
+            <ol>
+              <li>Your spot's signpost starts at 0. Every other spot starts at ∞.</li>
+              <li>Light a torch on the unlit spot with the smallest number. That number is now final.</li>
+              <li>For each trail out of it: if its number plus the trail's cost beats a neighbor's signpost, update the signpost.</li>
+              <li>Repeat until the house is lit. Gold footprints then trace the cheapest route back.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="mode-foot">
           <button class="mc-btn" id="btnRestart" type="button">Restart level</button>
         </div>
-        <p class="fine">Watching Dijkstra or using the spyglass limits you to 2 stars.</p>
       </div>
 
       <div class="slot-box" id="notebook" hidden>
-        <h2>Scout's notebook</h2>
-        <p class="fine">Frontier hotbar: unlit spots you can reach, cheapest first. Dijkstra always lights slot 1.</p>
+        <h2>Dijkstra's notebook</h2>
+        <p class="fine">Hotbar: unlit spots with a number, cheapest first. Dijkstra always lights the first slot.</p>
         <div class="hotbar" id="hotbar"></div>
         <div class="table-scroll">
           <table class="dist-table" id="distTable">

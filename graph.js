@@ -122,13 +122,15 @@
     const all = arcs(level);
     const key = (u, v) => u + '>' + v;
     const D = new Map(all.map(a => [key(a.from, a.to), a.to === level.home ? 0 : Infinity]));
+    const out = {};
+    for (const a of all) (out[a.from] = out[a.from] || []).push(a);
     for (let i = 0; i <= all.length; i++) {
       let changed = false;
       for (const a of all) {
         if (a.to === level.home) continue;
         let best = D.get(key(a.from, a.to));
-        for (const b of all) {
-          if (b.from !== a.to || b.to === a.from) continue;
+        for (const b of out[a.to] || []) {
+          if (b.to === a.from) continue;
           best = Math.min(best, b.w + D.get(key(b.from, b.to)));
         }
         if (best < D.get(key(a.from, a.to))) { D.set(key(a.from, a.to), best); changed = true; }

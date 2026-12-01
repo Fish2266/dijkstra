@@ -25,6 +25,8 @@ fs.mkdirSync(OUT, { recursive: true });
   let failed = 0;
   const check = (cond, msg) => { if (!cond) failed++; console.log((cond ? 'PASS ' : 'FAIL ') + msg); };
 
+  check(await p.evaluate(async () => { await document.fonts.ready; return document.fonts.check('16px "Pack Font"') && [...document.fonts].some(f => f.family.includes('Pack Font') && f.status === 'loaded'); }),
+    'The pack font loads');
   await shot('01-intro');
   await p.click('#modalActions .primary');
   await shot('02-l1-start');
@@ -43,15 +45,18 @@ fs.mkdirSync(OUT, { recursive: true });
   await p.click('#modalActions button');
 
   await start(2);
-  await walk('A');
-  check((await p.textContent('#chat')).includes('Plan first'), 'L3 blocks walking before planning');
-  await p.click('#btnScout');
+  check(await p.getAttribute('#tabPlan', 'aria-selected') === 'true', 'L3 opens in the Plan tab');
+  await p.click('#tabWalk');
+  check((await p.textContent('#chat')).includes('Walking unlocks'), 'L3 keeps the Walk tab locked until the plan reaches the house');
+  check((await p.textContent('#planStep')).includes('Village Square'), 'Plan card names the spot to light first');
   await light('S'); await light('C');
   check((await p.textContent('#chat')).includes('Not yet'), 'L3 explains a wrong torch');
   for (const id of ['B', 'A', 'C', 'E']) await light(id);
   await shot('06-l3-scouting');
   await light('H');
   await p.waitForTimeout(300);
+  check(await p.getAttribute('#tabWalk', 'aria-selected') === 'true', 'Lighting the house switches to the Walk tab');
+  check(await p.$$eval('.torch-glow', els => els.length) >= 6, 'Lit torches glow');
   await shot('07-l3-planned');
   for (const id of ['A', 'C', 'E', 'H']) await walk(id);
   await p.waitForTimeout(800);
@@ -64,13 +69,21 @@ fs.mkdirSync(OUT, { recursive: true });
   check((await modal()).includes('zombie got you'), 'L4 walking back into the zombie ends the run');
   await shot('09-l4-caught');
   await p.click('#modalActions .primary');
+  await p.click('#tabPlan');
+  await p.click('#btnAutoStep');
+  check((await p.textContent('#stats')).includes('Max 2 stars'), 'Lighting a torch for you limits stars to 2');
+  await p.click('#btnAutoFinish');
+  await p.waitForTimeout(9000);
   await walk('C'); await walk('D');
   check((await p.textContent('#chat')).includes('poured lava'), 'L4 zombie sabotages after 2 moves');
+  check(await p.isVisible('#btnReplan') && (await p.textContent('#walkStatus')).includes('out of date'), 'A map change marks the plan out of date and offers a re-plan');
+  await p.click('#btnReplan');
+  check(await p.getAttribute('#tabPlan', 'aria-selected') === 'true' && (await p.textContent('#planCount')).includes('0 torches'), 'Re-plan starts a fresh plan from where you stand');
   await shot('10-l4-sabotage');
 
   await start(4);
   await shot('11-l5-start');
-  await p.click('#btnScout');
+  await p.click('#tabPlan');
   for (const id of ['S', 'A', 'B']) await light(id);
   await p.waitForTimeout(500);
   check((await modal()).includes('Dijkstra just broke'), 'L5 explains the negative-edge failure');
@@ -85,53 +98,42 @@ fs.mkdirSync(OUT, { recursive: true });
   await shot('14-l5-win');
   await p.click('#modalActions button');
 
-  // Hard levels: playing the best strategy must earn 3 stars.
+  // Levels 6 and up: playing the best strategy must earn 3 stars. Plans by hand where the level requires it,
+  // re-plans every step on zombie levels (the zombie's sabotage is deterministic, so the route can be worked
+  // out ahead), and takes the true best route on rail levels.
   const walkAll = async ids => { for (const id of ids) await walk(id); await p.waitForTimeout(800); };
-  const idx = id => p.evaluate(i => LEVELS.findIndex(l => l.id === i), id);
-
-  await start(await idx('labyrinth'));
-  await shot('17-labyrinth');
-  await walkAll(await p.evaluate(() => Graph.bestRoute(LEVELS.find(l => l.id === 'labyrinth'), 'S', 'H').route.slice(1)));
-  check(await stars() === 3, 'Labyrinth: best route earns 3 stars');
-  await p.click('#modalActions button');
-
-  await start(await idx('deep-mine'));
-  await p.click('#btnScout');
-  const order = await p.evaluate(() => {
-    const L = LEVELS.find(l => l.id === 'deep-mine'), s = Graph.dijkstraStart(L, L.start), out = [];
-    while (!s.done.includes(L.home)) { const u = Graph.frontier(L, s)[0]; Graph.dijkstraLight(L, s, u); out.push(u); }
-    return out;
-  });
-  for (const id of order) await light(id);
-  await p.waitForTimeout(300);
-  await shot('18-deep-mine-planned');
-  await walkAll(await p.evaluate(() => Graph.bestRoute(LEVELS.find(l => l.id === 'deep-mine'), 'S', 'H').route.slice(1)));
-  check(await stars() === 3, `Deep Mine: hand-planned route earns 3 stars (lit ${order.length} torches)`);
-  await p.click('#modalActions button');
-
-  await start(await idx('blood-moon'));
-  // The zombie's sabotage is deterministic, so the re-planning route can be worked out ahead of time.
-  const smartRoute = await p.evaluate(() => {
-    const lv = JSON.parse(JSON.stringify(LEVELS.find(l => l.id === 'blood-moon')));
-    let pos = lv.start, zombie = null, moves = 0; const out = [];
-    while (pos !== lv.home) {
-      const next = Graph.stepOptions(lv, pos, zombie).steps[0];
-      zombie = pos; pos = next.to; moves++; out.push(pos);
-      if (pos !== lv.home && moves % lv.sabotageEvery === 0) { const e = Graph.pickSabotage(lv, pos); if (e) e.items.push('lava'); }
+  const closeModalIfOpen = async () => { if (await p.isVisible('#modal')) await p.click('#modalActions .primary'); };
+  const hardIds = await p.evaluate(() => LEVELS.slice(5).map(l => l.id));
+  for (const id of hardIds) {
+    const i = await p.evaluate(x => LEVELS.findIndex(l => l.id === x), id);
+    await start(i);
+    await shot(`level-${String(i + 1).padStart(2, '0')}-${id}`);
+    const plan = await p.evaluate(x => {
+      const L0 = LEVELS.find(l => l.id === x);
+      const order = [];
+      if (L0.scoutRequired) {
+        const s = Graph.dijkstraStart(L0, L0.start);
+        while (!s.done.includes(L0.home)) { const u = Graph.frontier(L0, s)[0]; Graph.dijkstraLight(L0, s, u); order.push(u); }
+      }
+      if (!L0.sabotageEvery) return { order, route: Graph.bestRoute(L0, L0.start, L0.home).route.slice(1) };
+      const lv = JSON.parse(JSON.stringify(L0));
+      let pos = lv.start, zombie = null, moves = 0; const route = [];
+      while (pos !== lv.home && moves < 40) {
+        const next = Graph.stepOptions(lv, pos, zombie).steps[0];
+        zombie = pos; pos = next.to; moves++; route.push(pos);
+        if (pos !== lv.home && moves % lv.sabotageEvery === 0) { const e = Graph.pickSabotage(lv, pos); if (e) e.items.push('lava'); }
+      }
+      return { order, route };
+    }, id);
+    if (plan.order.length) {
+      for (const u of plan.order) { await light(u); await p.waitForTimeout(350); await closeModalIfOpen(); }
+      await p.waitForTimeout(300);
     }
-    return out;
-  });
-  for (const id of smartRoute.slice(0, 2)) await walk(id);
-  await shot('19-blood-moon');
-  await walkAll(smartRoute.slice(2));
-  check(await stars() === 3, `Blood Moon: re-planning every step earns 3 stars (${smartRoute.length} moves)`);
-  await p.click('#modalActions button');
-
-  await start(await idx('nether-rails'));
-  await shot('20-nether-rails');
-  await walkAll(await p.evaluate(() => Graph.bestRoute(LEVELS.find(l => l.id === 'nether-rails'), 'S', 'H').route.slice(1)));
-  check(await stars() === 3, 'Nether Rails: true best route earns 3 stars');
-  await p.click('#modalActions button');
+    await walkAll(plan.route);
+    const got = await stars();
+    check(got === 3, `${id}: best play earns 3 stars (${plan.order.length ? 'planned ' + plan.order.length + ' torches, ' : ''}${plan.route.length} moves, got ${got})`);
+    if (await p.isVisible('#modal')) await p.click('#modalActions button');
+  }
 
   // The zombie climbs out of the ground on the first move, then shambles after the villager.
   await start(0);
@@ -156,17 +158,26 @@ fs.mkdirSync(OUT, { recursive: true });
   await p.waitForTimeout(1200);
   check((await p.textContent('#stats')).includes('Moves: 0'), 'Restart mid-walk leaves a clean level');
 
-  await p.click('#btnWatch');
-  await p.waitForTimeout(7500);
-  check((await p.textContent('#stats')).includes('Max 2 stars'), 'Watching Dijkstra caps stars at 2');
+  await p.click('#tabPlan');
+  await p.click('#btnAutoFinish');
+  await p.waitForTimeout(6500);
+  check((await p.textContent('#stats')).includes('Max 2 stars'), 'Finishing the plan for you caps stars at 2');
+  check(await p.getAttribute('#tabWalk', 'aria-selected') === 'true', 'Finished plan hands over to the Walk tab');
 
   for (const [w, h, n] of [[1024, 768, '15-tablet'], [400, 860, '16-phone']]) {
     await p.setViewportSize({ width: w, height: h });
     await p.waitForTimeout(300);
+    // Compact layout (960px and below): explanation right under the hearts. Wider: under the map.
+    const underHearts = await p.evaluate(() => document.querySelector('.hud').nextElementSibling.id === 'chat');
+    check(underHearts === (w <= 960), `${n}: explanation sits ${w <= 960 ? 'right under the hearts' : 'under the map'}`);
     await p.screenshot({ path: OUT + n + '.png', fullPage: true });
     check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${n}: no sideways page scroll`);
   }
-  check(errs.length === 0, 'No console errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
+  const distinct = [...new Set(errs)];
+  await p.setViewportSize({ width: 1400, height: 900 });
+  await p.waitForTimeout(300);
+  check(await p.evaluate(() => document.getElementById('chat').parentElement.classList.contains('board-col')), 'Wide screen: explanation stays under the map');
+  check(errs.length === 0, 'No console errors' + (errs.length ? ` (${errs.length}): ` + distinct.slice(0, 5).join(' | ') : ''));
   await browser.close();
   process.exit(failed ? 1 : 0);
 })();

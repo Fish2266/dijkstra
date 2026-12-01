@@ -16,6 +16,17 @@
     'deep-mine': 'Every time a signpost dropped, Dijkstra relaxed an edge: it found a cheaper way to a spot it had already seen. Only a lit torch is final, because nothing unlit can lead back to it more cheaply.',
     'blood-moon': 'When weights change after every move, a plan is only good for one step. Re-running the search from where you stand is how navigation apps handle traffic that keeps changing.',
     'nether-rails': 'With several negative edges, Dijkstra can be confidently wrong. Bellman-Ford relaxes every edge over and over until nothing improves. That handles negative weights, as long as no loop keeps giving hearts back forever.',
+    'frozen-peaks': 'Cheap first steps and short routes both failed here. A signpost number is final only when it is the smallest unlit number left, however far that spot is from the start.',
+    'desert-temple': 'Planning by hand on a big map is slow but certain. A computer runs the same steps millions of times a second, which is how map apps plan routes across whole countries.',
+    'mangrove-swamp': 'Re-planning beat sticking to a plan. When the map keeps changing, the right move is to run the search again from where you stand.',
+    'badlands-rails': 'Each time a rail gave hearts back to a spot that already had a torch, Dijkstra missed a cheaper route. More negative edges means more ways for it to be wrong.',
+    'ocean-monument': 'Long routes with many trails are where Dijkstra shines. It never guesses: it always extends the cheapest known route by one more trail.',
+    'mushroom-fields': 'With lava after every step, the cheapest route changed almost every move. A fresh search each turn is the only way to keep up.',
+    'ancient-city': 'With almost no hearts to spare, only the true shortest path gets you out. Dijkstra guarantees that path whenever no trail gives hearts back.',
+    'crimson-forest': 'Several negative rails, and Dijkstra still answered with full confidence. For graphs with negative edges, Bellman-Ford keeps relaxing every edge until nothing improves.',
+    'warped-forest': 'Re-planning every step with one heart to spare is how robots and game characters move through worlds that change around them.',
+    'the-end': 'Negative edges and a changing map together: Dijkstra\'s first answer was wrong, and every change made your plan older. The best route needs the right algorithm and fresh information.',
+    'final-escape': 'You used everything: planning before moving, re-planning as the map changed, and knowing when Dijkstra can\'t be trusted. That is the whole story of shortest paths.',
   };
 
   let S = null;
@@ -43,18 +54,21 @@
 
   // ---------- level lifecycle ----------
   function startLevel(i, intro = true) {
-    stopWatch();
+    stopAuto();
     const L = JSON.parse(JSON.stringify(LEVELS[i]));
     S = {
-      idx: i, L, mode: 'walk', pos: L.start, hearts: L.hearts || DEFAULT_HEARTS, maxHearts: L.hearts || DEFAULT_HEARTS, trail: [L.start], zombie: null,
+      idx: i, L, mode: L.scoutRequired ? 'plan' : 'walk', pos: L.start, hearts: L.hearts || DEFAULT_HEARTS, maxHearts: L.hearts || DEFAULT_HEARTS, trail: [L.start], zombie: null,
       regret: 0, offSteps: 0, hintUsed: false, moves: 0, lost: 0,
-      scout: null, scoutDone: false, scoutUnlocked: !L.scoutRequired, scoutMistakes: 0,
+      scout: null, scoutDone: false, planStale: false, scoutUnlocked: !L.scoutRequired, scoutMistakes: 0,
       busy: false, ended: false, hintTarget: null, flashes: {}, zap: null, showRoutes: null,
       bestAtStart: Graph.bestRoute(L, L.start, L.home).cost, conflictExplained: false, villagerXY: null,
     };
     chat = [];
     say(`<span class="y">${L.name}</span>: get the villager to the house.`);
-    if (L.scoutRequired) say('Plan with Dijkstra first. Walking unlocks once the house has a torch.', 'b');
+    if (L.scoutRequired) {
+      S.scout = Graph.dijkstraStart(L, L.start);
+      say('Plan this level with Dijkstra first. Walking unlocks once the house has a torch.', 'b');
+    }
     renderAll();
     if (intro) showIntro();
   }
@@ -62,8 +76,7 @@
   // ---------- walking ----------
   function onNodeClick(id) {
     if (!S || S.busy || S.ended) return;
-    if (S.mode === 'scout') return scoutClick(id);
-    if (!S.scoutUnlocked) { say('Plan first: press "Plan with Dijkstra" and light a torch at the house.', 'b'); return; }
+    if (S.mode === 'plan') return scoutClick(id);
     if (id === S.pos) { say(`You are already at the ${nodeName(id)}.`); return; }
     const o = Graph.outEdges(S.L, S.pos).find(x => x.to === id);
     if (!o) {
@@ -225,16 +238,15 @@
     e.items.push('lava');
     S.zap = e;
     say(`The zombie poured lava on your cheapest route: the trail between the ${nodeName(e.a)} and the ${nodeName(e.b)} now costs ${Graph.weight(e)}.`, 'r');
-    if (S.scout) {
-      stopWatch();
-      S.scout = null; S.scoutDone = false; S.mode = 'walk';
+    if (S.scout && !S.planStale) {
+      stopAuto();
+      S.planStale = true;
       say('The map changed, so your plan is out of date. Re-plan from where you stand.', 'b');
     }
   }
 
   function useHint() {
     if (!S || S.busy || S.ended) return;
-    if (!S.scoutUnlocked) { say('Plan first, then the spyglass will work.', 'b'); return; }
     const opts = Graph.stepOptions(S.L, S.pos, S.zombie);
     if (!opts.steps.length || opts.best === Infinity) return;
     S.hintUsed = true;
@@ -244,36 +256,45 @@
   }
 
   // ---------- Dijkstra planner ----------
-  function toggleScout() {
+  // Two modes, shown as tabs: in 'walk' clicking a spot walks there; in 'plan' it lights a torch.
+  // S.scout is the plan (Dijkstra's state). S.planStale marks a plan the zombie has made out of date.
+
+  function openWalk() {
     if (!S || S.busy || S.ended) return;
-    if (S.mode === 'scout') {
-      stopWatch();
-      S.mode = 'walk';
-      if (!S.scoutDone) S.scout = null;
-      say('Stopped planning.');
-      return renderAll();
-    }
-    beginScout();
+    if (!S.scoutUnlocked) { say('Walking unlocks once your plan reaches the house. Keep lighting torches.', 'b'); return; }
+    stopAuto();
+    S.mode = 'walk';
+    renderAll();
   }
 
-  function beginScout() {
-    S.mode = 'scout';
+  // Open the planner. Keeps a plan in progress; starts a fresh one from where you stand otherwise.
+  function openPlan() {
+    if (!S || S.busy || S.ended) return;
+    const keep = S.scout && !S.planStale && (!S.scoutDone || S.scout.source === S.pos);
+    S.mode = 'plan';
+    if (keep) return renderAll();
     S.scout = Graph.dijkstraStart(S.L, S.pos);
-    S.scoutDone = false;
+    S.scoutDone = false; S.planStale = false;
     S.flashes = { [S.pos]: true };
     say(`Planning from the ${nodeName(S.pos)}. Its signpost says 0 and every other spot says ∞.`, 'b');
-    say('Light a torch on the unlit spot with the smallest number. Click it.', 'b');
     renderAll();
+  }
+
+  function cheapestUnlit() {
+    const f = Graph.frontier(S.L, S.scout);
+    return f.filter(id => S.scout.dist[id] === S.scout.dist[f[0]]);
   }
 
   function scoutClick(id, auto = false) {
     const s = S.scout;
+    if (S.scoutDone) { say('This plan is finished. Switch to Walk to follow it.'); return; }
     const res = Graph.dijkstraLight(S.L, s, id);
     if (!res.ok) {
       S.scoutMistakes += 1;
       if (res.reason === 'lit') say(`The ${nodeName(id)} already has a torch. Its cost is final.`);
       else if (res.reason === 'unreached') say(`The ${nodeName(id)} still says ∞. Light a torch next to it first.`);
       else say(`Not yet. The ${nodeName(id)} costs ${s.dist[id]}, but the ${res.better.map(nodeName).join(' / ')} costs only ${s.dist[res.better[0]]}. Dijkstra always lights the cheapest unlit spot.`, 'r');
+      renderAll();
       return;
     }
     S.flashes = {};
@@ -288,41 +309,47 @@
     });
     if (res.conflicts.length && !S.conflictExplained) {
       S.conflictExplained = true;
-      stopWatch();
+      stopAuto();
       setTimeout(() => showConflict(res.conflicts[0]), 300);
     }
     if (id === S.L.home) {
-      S.scoutDone = true; S.scoutUnlocked = true; S.mode = 'walk';
-      stopWatch();
+      S.scoutDone = true; S.scoutUnlocked = true;
+      stopAuto();
       const route = Graph.dijkstraRoute(s, S.L.home);
-      say(`The house is lit. Dijkstra says the cheapest route costs ${s.dist[S.L.home]} hearts: ${route.map(nodeName).join(' → ')}. Follow the gold footprints.`, 'g');
+      say(`The house is lit. Dijkstra says the cheapest route costs ${s.dist[S.L.home]} hearts: ${route.map(nodeName).join(' → ')}.`, 'g');
       if (S.L.cursed) say('Dijkstra is sure of itself here. Is that really the best you can do?', 'y');
+      S.mode = 'walk';
     }
     renderAll();
   }
 
-  let watchTimer = null;
-  function toggleWatch() {
-    if (!S || S.ended || S.busy) return;
-    if (watchTimer) { stopWatch(); say('Stopped watching.'); return renderAll(); }
-    if (!S.scout || S.scoutDone || S.mode !== 'scout') beginScout();
+  // Help: Dijkstra lights one torch, or keeps going until the plan is done. Either limits stars to 2.
+  function autoStep() {
+    if (!S || S.ended || S.busy || S.mode !== 'plan' || S.scoutDone) return;
+    const next = cheapestUnlit()[0];
+    if (!next) return;
     S.hintUsed = true;
-    say('Watching Dijkstra plan the route. This limits you to 2 stars.', 'y');
-    const tick = () => {
-      if (!S.scout || S.scoutDone || S.mode !== 'scout') return stopWatch();
-      const f = Graph.frontier(S.L, S.scout);
-      if (!f.length) return stopWatch();
-      scoutClick(f[0], true);
-    };
-    watchTimer = setInterval(tick, reduceMotion ? 600 : 1300);
-    renderButtons();
+    scoutClick(next, true);
   }
-  function stopWatch() { if (watchTimer) { clearInterval(watchTimer); watchTimer = null; } renderButtons(); }
+
+  let autoTimer = null;
+  function toggleAutoFinish() {
+    if (!S || S.ended || S.busy) return;
+    if (autoTimer) { stopAuto(); say('Paused. Light the next torch yourself, or press Finish again.'); return renderAll(); }
+    if (S.mode !== 'plan' || S.scoutDone) return;
+    S.hintUsed = true;
+    say('Dijkstra is finishing the plan. This limits you to 2 stars.', 'y');
+    const tick = () => (S && S.mode === 'plan' && !S.scoutDone ? autoStep() : stopAuto());
+    autoTimer = setInterval(tick, reduceMotion ? 500 : 1000);
+    tick();
+    renderAll();
+  }
+  function stopAuto() { if (autoTimer) { clearInterval(autoTimer); autoTimer = null; } }
 
   // ---------- end of level ----------
   function endGame(kind) {
     S.ended = true; S.busy = false;
-    stopWatch();
+    stopAuto();
     if (kind !== 'home') {
       say(kind === 'caught' ? 'You walked right back into the zombie.' : 'You ran out of hearts.', 'r');
       renderAll();
@@ -402,7 +429,7 @@
 
   // ---------- rendering ----------
   function renderAll() {
-    renderBoard(); renderHud(); renderPanel(); renderButtons(); renderNav(); renderChat();
+    renderBoard(); renderHud(); renderPanel(); renderModes(); renderNav(); renderChat();
   }
 
   function renderChat() {
@@ -414,7 +441,7 @@
     $('levelNav').innerHTML = LEVELS.map((L, i) => {
       const st = progress[L.id] || 0;
       const stars = [0, 1, 2].map(k => `<img src="${A('nether_star.png')}" alt="" class="${k < st ? '' : 'off'}">`).join('');
-      return `<button type="button" class="level-tab" data-level="${i}" aria-current="${S && S.idx === i}" aria-label="Level ${i + 1}: ${L.name}, ${st} of 3 stars"><span>${i + 1}. ${L.name.replace(/^The /, '')}</span><span class="mini-stars">${stars}</span></button>`;
+      return `<button type="button" class="level-tab" data-level="${i}" aria-current="${S && S.idx === i}" title="${L.name}" aria-label="Level ${i + 1}: ${L.name}, ${st} of 3 stars"><span>${i + 1}</span><span class="mini-stars">${stars}</span></button>`;
     }).join('');
   }
 
@@ -430,37 +457,69 @@
     $('stats').innerHTML = `<span>Moves: ${S.moves}</span><span>Hearts lost: ${S.lost}</span>${S.hintUsed ? '<span>Max 2 stars</span>' : ''}`;
   }
 
-  function renderButtons() {
+  // Tabs, the Walk and Plan cards, and the badge on the board that says what clicking does.
+  function renderModes() {
     if (!S) return;
-    const scouting = S.mode === 'scout';
-    const b = $('btnScout');
-    b.textContent = scouting ? 'Stop planning' : S.scoutDone ? 'Re-plan from here' : 'Plan with Dijkstra';
-    b.classList.toggle('active', scouting);
-    b.disabled = S.ended;
-    const w = $('btnWatch');
-    w.textContent = watchTimer ? 'Stop watching' : 'Watch Dijkstra';
-    w.classList.toggle('active', !!watchTimer);
-    w.disabled = S.ended;
-    $('btnHint').disabled = S.ended || scouting;
+    const planning = S.mode === 'plan';
+    const tw = $('tabWalk'), tp = $('tabPlan');
+    tw.setAttribute('aria-selected', String(!planning));
+    tp.setAttribute('aria-selected', String(planning));
+    tw.disabled = S.ended; tp.disabled = S.ended;
+    tw.classList.toggle('locked', !S.scoutUnlocked);
+    tw.title = S.scoutUnlocked ? '' : 'Unlocks when your plan reaches the house';
+    $('walkCard').hidden = planning;
+    $('planCard').hidden = !planning;
+    $('boardFrame').classList.toggle('planning', planning);
+
+    // Walk card
+    const stale = S.scout && S.planStale;
+    $('walkStatus').innerHTML = S.ended ? 'Level complete.'
+      : !S.scoutUnlocked ? 'Walking unlocks once your plan reaches the house. Open <strong>Plan with Dijkstra</strong>.'
+      : stale ? '<strong>The zombie changed the map.</strong> Your plan is out of date.'
+      : S.scoutDone ? `Plan ready: the gold footprints show the cheapest route. Click a glowing spot to walk.`
+      : `You are at the ${nodeName(S.pos)}. Click a glowing spot to walk there.`;
+    $('btnReplan').hidden = !stale || S.ended;
+    $('btnHint').disabled = S.ended || !S.scoutUnlocked;
+
+    // Plan card
+    if (planning && S.scout) {
+      const sc = S.scout;
+      const total = S.L.nodes.filter(n => sc.dist[n.id] !== Infinity || Graph.distTo(S.L, n.id)[sc.source] !== Infinity).length;
+      const lit = sc.done.length;
+      $('planBar').style.width = `${Math.round(100 * (S.scoutDone ? 1 : lit / Math.max(total, 1)))}%`;
+      $('planCount').textContent = S.scoutDone ? 'House lit' : `${lit} torch${lit === 1 ? '' : 'es'} lit`;
+      let step;
+      if (S.scoutDone) step = `<strong>Done.</strong> The cheapest route costs ${sc.dist[S.L.home]} hearts.`;
+      else {
+        const c = cheapestUnlit();
+        step = c.length === 1
+          ? `Light the cheapest unlit spot: <strong>${nodeName(c[0])}</strong> (cost ${sc.dist[c[0]]}).`
+          : `Light one of the cheapest unlit spots: <strong>${c.map(nodeName).join(' or ')}</strong> (cost ${sc.dist[c[0]]}).`;
+        if (S.scoutMistakes === 0 && lit === 0) step += ' Click it on the map.';
+      }
+      $('planStep').innerHTML = step;
+      $('btnAutoStep').disabled = S.scoutDone || !!autoTimer;
+      $('btnAutoFinish').disabled = S.scoutDone;
+      $('btnAutoFinish').textContent = autoTimer ? 'Pause' : 'Finish the plan for me';
+      $('btnAutoFinish').classList.toggle('active', !!autoTimer);
+    }
+    $('boardMode').textContent = S.ended ? '' : planning ? 'Planning · click the cheapest unlit spot' : 'Walking · click a glowing spot';
   }
 
   function renderPanel() {
     $('levelName').textContent = `Level ${S.idx + 1}: ${S.L.name}`;
-    $('levelHint').textContent = S.mode === 'scout'
-      ? 'Planning: click the unlit spot with the smallest signpost number.'
-      : !S.scoutUnlocked ? 'Plan with Dijkstra before you walk.'
-      : S.ended ? 'Level complete.' : `You are at the ${nodeName(S.pos)}. Click a glowing spot to walk there.`;
 
-    const used = [...new Set(LEVELS.flatMap(L => L.edges.flatMap(e => e.items)))];
+    // Only this level's items, dangers first, most expensive first.
+    const used = [...new Set(S.L.edges.flatMap(e => e.items))].sort((x, y) => ITEMS[y].cost - ITEMS[x].cost);
     $('legend').innerHTML = used.map(it => `<li><img src="${A(ITEMS[it].img)}" alt="">${ITEMS[it].name}<span class="v ${ITEMS[it].cost > 0 ? 'loss' : 'gain'}">${heartDelta(ITEMS[it].cost)}</span></li>`).join('');
 
     const nb = $('notebook');
-    nb.hidden = !S.scout;
-    if (!S.scout) return;
+    nb.hidden = !(S.scout && S.mode === 'plan');
+    if (nb.hidden) return;
     const s = S.scout;
     const f = Graph.frontier(S.L, s);
     let hb = f.slice(0, 9).map((id, i) => `<div class="hot-slot" style="left:${(3 + 20 * i) / 182 * 100}%" title="${nodeName(id)}: ${s.dist[id]}"><img src="${A(nodeIcon(id))}" alt="${nodeName(id)}"><span class="n">${s.dist[id]}</span></div>`).join('');
-    if (f.length && S.mode === 'scout') hb += '<div class="hot-sel"></div>';
+    if (f.length) hb += '<div class="hot-sel"></div>';
     $('hotbar').innerHTML = hb;
     $('hotbar').setAttribute('aria-label', f.length ? 'Frontier: ' + f.map(id => `${nodeName(id)} ${s.dist[id]}`).join(', ') : 'Frontier is empty');
     $('distTable').querySelector('tbody').innerHTML = S.L.nodes.map(n => {
@@ -481,36 +540,43 @@
     const reach = (S.mode === 'walk' && !S.ended && !S.busy && S.scoutUnlocked) ? Graph.outEdges(L, S.pos) : [];
     const reachIds = new Set(reach.map(o => o.to));
     const reachEdges = new Set(reach.map(o => o.edge));
-    const s = S.scout;
-    const front = s && S.mode === 'scout' ? new Set(Graph.frontier(L, s)) : new Set();
+    const s = S.planStale ? null : S.scout; // an out-of-date plan isn't drawn
+    const front = s && S.mode === 'plan' ? new Set(Graph.frontier(L, s)) : new Set();
     const planRoute = s && S.scoutDone ? Graph.dijkstraRoute(s, L.home) : null;
     const planEdges = new Set();
     if (planRoute) for (let i = 0; i + 1 < planRoute.length; i++) planEdges.add(planRoute[i] + '>' + planRoute[i + 1]);
 
     let out = `<defs>
-      <pattern id="pGrass" width="64" height="64" patternUnits="userSpaceOnUse"><image href="${A('grass.png')}" width="64" height="64"/></pattern>
-      <pattern id="pDirt" width="32" height="32" patternUnits="userSpaceOnUse"><image href="${A('dirt_path.png')}" width="32" height="32"/></pattern>
+      <pattern id="pGround" width="64" height="64" patternUnits="userSpaceOnUse"><image href="${A(L.ground ? `ground_${L.ground}.png` : 'grass.png')}" width="64" height="64"/></pattern>
+      <pattern id="pTrail" width="32" height="32" patternUnits="userSpaceOnUse"><image href="${A(L.path ? `path_${L.path}.png` : 'dirt_path.png')}" width="32" height="32"/></pattern>
       <pattern id="pRail" width="32" height="32" patternUnits="userSpaceOnUse" patternTransform="rotate(90)"><image href="${A('gravel.png')}" width="32" height="32"/><image href="${A('rail.png')}" width="32" height="32"/></pattern>
       <pattern id="pPlank" width="32" height="32" patternUnits="userSpaceOnUse"><image href="${A('oak_planks.png')}" width="32" height="32"/></pattern>
+      <radialGradient id="gTorch">
+        <stop offset="0" stop-color="#fff6c8" stop-opacity="1"/>
+        <stop offset=".2" stop-color="#ffd75e" stop-opacity=".8"/>
+        <stop offset=".55" stop-color="#ff9f2e" stop-opacity=".32"/>
+        <stop offset="1" stop-color="#ff7a00" stop-opacity="0"/>
+      </radialGradient>
       <marker id="mGold" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f6c544" stroke="#5a3d00" stroke-width="1"/></marker>
     </defs>
-    <rect width="1000" height="600" fill="url(#pGrass)"/>`;
-    if (L.night) out += '<rect width="1000" height="600" fill="#0b1236" opacity=".38"/>';
+    <rect width="1000" height="600" fill="url(#pGround)"/>`;
+    if (L.tint) out += `<rect width="1000" height="600" fill="${L.tint}" opacity="${L.tintOpacity ?? 0.38}"/>`;
 
-    // trails
+    // Trails in three layers, so where trails meet, one trail's dark edge never runs across another trail:
+    // 1) every trail's edge, as one shape so overlaps don't darken twice; 2) every trail's surface;
+    // 3) highlights, sabotage flashes and rail arrows.
+    const along = (e, inner) => { const g = edgeGeom(e); return `<g transform="translate(${g.a.x} ${g.a.y}) rotate(${g.ang})">${inner(g)}</g>`; };
+    out += '<g opacity=".35">' + L.edges.map(e => along(e, g => `<rect x="-6" y="-18" width="${g.len + 12}" height="36" fill="#000"/>`)).join('') + '</g>';
+    out += L.edges.map(e => along(e, g => `<rect x="0" y="-15" width="${g.len}" height="30" fill="url(#${e.rail ? 'pRail' : 'pTrail'})"/>`)).join('');
     for (const e of L.edges) {
-      const g = edgeGeom(e);
-      const lit = reachEdges.has(e);
-      out += `<g transform="translate(${g.a.x} ${g.a.y}) rotate(${g.ang})">
-        <rect x="0" y="-18" width="${g.len}" height="36" fill="#000" opacity=".35"/>
-        <rect x="0" y="-15" width="${g.len}" height="30" fill="url(#${e.rail ? 'pRail' : 'pDirt'})"/>
-        ${lit ? `<rect x="0" y="-15" width="${g.len}" height="30" fill="#ffe066" opacity=".28"/>` : ''}
-        ${S.zap === e ? `<rect class="zap" x="0" y="-18" width="${g.len}" height="36" fill="#ff4d1a" opacity=".8"/>` : ''}`;
-      if (e.oneway) {
+      out += along(e, g => {
+        let o = '';
+        if (reachEdges.has(e)) o += `<rect x="0" y="-15" width="${g.len}" height="30" fill="#ffe066" opacity=".28"/>`;
+        if (S.zap === e) o += `<rect class="zap" x="0" y="-18" width="${g.len}" height="36" fill="#ff4d1a" opacity=".8"/>`;
         // One arrow just past each end's tile (labels sit nearer the middle), so the direction always shows.
-        for (const x of [48, g.len - 48]) out += `<path d="M${x - 9},-11 L${x + 9},0 L${x - 9},11" fill="none" stroke="#ffd24a" stroke-width="5" stroke-linejoin="round"/>`;
-      }
-      out += '</g>';
+        if (e.oneway) for (const x of [48, g.len - 48]) o += `<path d="M${x - 9},-11 L${x + 9},0 L${x - 9},11" fill="none" stroke="#ffd24a" stroke-width="5" stroke-linejoin="round"/>`;
+        return o;
+      });
     }
     // planned footprints and replay routes
     if (s) {
@@ -572,7 +638,12 @@
           <rect x="-3" y="-2" width="6" height="20" fill="#6b4a26"/>
           <rect x="-28" y="-28" width="56" height="28" fill="url(#pPlank)" stroke="#3b2a14" stroke-width="2"/>
           <text class="sign-text" x="0" y="-7" text-anchor="middle">${fmtCost(d)}</text></g></g>`;
-        if (s.done.includes(n.id)) out += `<circle cx="${n.home ? 50 : 44}" cy="${n.home ? -50 : -44}" r="15" fill="#ffd34d" opacity=".45"/><image href="${A('torch.png')}" x="${n.home ? 26 : 20}" y="${n.home ? -66 : -60}" width="48" height="48"/>`;
+        if (s.done.includes(n.id)) {
+          // Torch light: a soft glow centred on the flame that brightens what's behind it and flickers.
+          const tx = n.home ? 26 : 20, ty = n.home ? -66 : -60;
+          out += `<circle class="torch-glow" cx="${tx + 24}" cy="${ty + 17}" r="34" fill="url(#gTorch)"/>`;
+          out += `<image href="${A('torch.png')}" x="${tx}" y="${ty}" width="48" height="48"/>`;
+        }
       }
       out += `<rect class="node-hit" data-id="${n.id}" x="-44" y="-44" width="88" height="104" fill="transparent" tabindex="0" role="button" aria-label="${n.name}${s ? ', signpost ' + fmtCost(s.dist[n.id]) : ''}${isReach ? ', you can walk here' : ''}"/>`;
       out += '</g>';
@@ -605,14 +676,25 @@
       const hit = ev.target.closest && ev.target.closest('.node-hit');
       if (hit && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); onNodeClick(hit.dataset.id); }
     });
-    $('btnScout').addEventListener('click', toggleScout);
-    $('btnWatch').addEventListener('click', toggleWatch);
+    $('tabWalk').addEventListener('click', openWalk);
+    $('tabPlan').addEventListener('click', openPlan);
+    $('btnAutoStep').addEventListener('click', autoStep);
+    $('btnAutoFinish').addEventListener('click', toggleAutoFinish);
+    $('btnReplan').addEventListener('click', openPlan);
     $('btnHint').addEventListener('click', useHint);
     $('btnRestart').addEventListener('click', () => S && startLevel(S.idx, false));
     $('levelNav').addEventListener('click', ev => {
       const b = ev.target.closest('[data-level]');
       if (b) startLevel(Number(b.dataset.level));
     });
+    // On compact screens the explanation box sits right under the hearts; on wide screens, under the map.
+    const compact = window.matchMedia('(max-width: 960px)');
+    const placeChat = () => {
+      if (compact.matches) document.querySelector('.hud').after($('chat'));
+      else document.querySelector('.board-col').appendChild($('chat'));
+    };
+    compact.addEventListener('change', placeChat);
+    placeChat();
     document.addEventListener('keydown', ev => {
       if (ev.key === 'Escape' && !$('modal').hidden) closeModal();
     });
