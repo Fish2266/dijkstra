@@ -1,0 +1,7 @@
+# Unzipped texture pack: source art for tools/build_assets.py, kept out of the repo
+_src/
+# Test output
+playtest-shots/
+node_modules/
+__pycache__/
+.DS_Store

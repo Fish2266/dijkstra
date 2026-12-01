@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Villager Escape</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <img src="assets/villager.png" alt="" class="brand-face">
+      <div>
+        <h1>Villager Escape</h1>
+        <p class="tag">Outrun the zombie. Learn Dijkstra's shortest-path algorithm.</p>
+      </div>
+    </div>
+    <nav class="levels" id="levelNav" aria-label="Levels"></nav>
+  </header>
+
+  <main class="game">
+    <section class="board-col">
+      <div class="board-frame">
+        <svg id="board" viewBox="0 0 1000 600" role="img" aria-label="Map of trails between locations"></svg>
+      </div>
+      <div class="chat" id="chat" aria-live="polite"></div>
+    </section>
+
+    <aside class="panel">
+      <div class="slot-box hud">
+        <div class="hud-row">
+          <span class="label">Hearts</span>
+          <div class="hearts" id="hearts"></div>
+        </div>
+        <div class="hud-stats" id="stats"></div>
+      </div>
+
+      <div class="slot-box">
+        <h2 id="levelName">Level</h2>
+        <p id="levelHint" class="hint-line"></p>
+        <div class="actions">
+          <button class="mc-btn" id="btnScout" type="button">Plan with Dijkstra</button>
+          <button class="mc-btn" id="btnWatch" type="button">Watch Dijkstra</button>
+          <button class="mc-btn" id="btnHint" type="button"><img src="assets/spyglass.png" alt=""> Spyglass hint</button>
+          <button class="mc-btn" id="btnRestart" type="button">Restart level</button>
+        </div>
+        <p class="fine">Watching Dijkstra or using the spyglass limits you to 2 stars.</p>
+      </div>
+
+      <div class="slot-box" id="notebook" hidden>
+        <h2>Scout's notebook</h2>
+        <p class="fine">Frontier hotbar: unlit spots you can reach, cheapest first. Dijkstra always lights slot 1.</p>
+        <div class="hotbar" id="hotbar"></div>
+        <div class="table-scroll">
+          <table class="dist-table" id="distTable">
+            <thead><tr><th scope="col">Spot</th><th scope="col">Cost</th><th scope="col">From</th><th scope="col">Torch</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="slot-box">
+        <h2>Trail items</h2>
+        <p class="fine">Walking any trail costs 1 heart. Rails cost 0 and only go one way.</p>
+        <ul class="legend" id="legend"></ul>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <p>Each trail is an <strong>edge</strong> and its heart cost is the edge's <strong>weight</strong>. Each spot is a <strong>node</strong>. Dijkstra finds the cheapest route from one node to every other node, as long as no weight is negative.</p>
+  </footer>
+</div>
+
+<div class="modal-back" id="modal" hidden>
+  <div class="modal slot-box" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div id="modalBody"></div>
+    <div class="actions" id="modalActions"></div>
+  </div>
+</div>
+
+<script src="levels.js"></script>
+<script src="graph.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
