@@ -171,13 +171,67 @@ SPOT_BLOCKS = ['spruce_planks', 'spruce_log', 'packed_ice', 'blue_ice', 'ice', '
                'warped_stem', 'warped_wart_block', 'warped_nylium', 'basalt_top', 'soul_soil', 'end_stone_bricks',
                'purpur_block', 'chorus_flower', 'obsidian', 'dragon_egg', 'end_stone', 'quartz_block_top',
                'beacon', 'smooth_basalt', 'stone']
-# Hazard faces: (output name, skin, x, y, w, h) — the front of each mob's head.
-FACES = [('husk', 'entity/zombie/husk.png', 8, 8, 8, 8), ('stray', 'entity/skeleton/stray.png', 8, 8, 8, 8),
-         ('drowned', 'entity/zombie/drowned.png', 8, 8, 8, 8), ('wither_skeleton', 'entity/skeleton/wither_skeleton.png', 8, 8, 8, 8),
-         ('enderman', 'entity/enderman/enderman.png', 8, 8, 8, 8), ('piglin', 'entity/piglin/piglin.png', 8, 8, 10, 8),
-         ('spider', 'entity/spider/spider.png', 40, 12, 8, 8), ('slime', 'entity/slime/slime.png', 6, 6, 6, 6),
-         ('warden', 'entity/warden/warden.png', 10, 42, 16, 16), ('blaze', 'entity/blaze/blaze.png', 8, 8, 8, 8),
-         ('witch', 'entity/witch/witch.png', 8, 8, 8, 10)]
+# Hazard faces: the front of each mob's head, with the extra model parts and overlay layers the game draws
+# on top (snouts, noses, hats, glowing eyes). Each builder returns a small RGBA image; it is squared and saved.
+def layered(skin, x, y, w, h, *overlays):
+    """A head front plus same-UV overlay textures (eyes, outer layers)."""
+    out = crop(load(skin), x, y, w, h)
+    for o in overlays:
+        out.alpha_composite(crop(load(o), x, y, w, h))
+    return out
+
+
+def piglin_face():
+    t = load('entity/piglin/piglin.png')
+    out = Image.new('RGBA', (16, 11))
+    # Ears flop out and down from the sides of the head: each is a 3x5 strip of the ear's outer face,
+    # sheared one pixel per column so it slants away from the head.
+    for (u, v), x0, outward in [((39, 10), 0, -1), ((53, 10), 13, 1)]:
+        ear = crop(t, u, v, 3, 5)
+        for i in range(3):
+            drop = (2 - i) if outward < 0 else i
+            out.alpha_composite(crop(ear, i, 0, 1, 5), (x0 + i, 1 + drop))
+    out.alpha_composite(crop(t, 8, 8, 10, 8), (3, 0))       # head front, 10x8
+    out.alpha_composite(crop(t, 32, 2, 4, 4), (6, 4))       # snout, lower middle
+    out.alpha_composite(crop(t, 3, 1, 1, 2), (5, 6))        # tusks either side of the snout
+    out.alpha_composite(crop(t, 3, 5, 1, 2), (10, 6))
+    return out
+
+
+def witch_face():
+    t = load('entity/witch/witch.png')
+    out = Image.new('RGBA', (10, 14))
+    out.alpha_composite(crop(t, 7, 83, 7, 4), (2, 0))       # hat crown (the tip is left off to keep the face big)
+    out.alpha_composite(crop(t, 8, 8, 8, 10), (1, 3))       # face, 8x10 (under the brim)
+    out.alpha_composite(crop(t, 10, 74, 10, 2), (0, 3))     # brim
+    out.alpha_composite(crop(t, 26, 2, 2, 4), (4, 9))       # nose
+    return out
+
+
+def slime_face():
+    t = load('entity/slime/slime.png')
+    out = Image.new('RGBA', (8, 8))
+    out.alpha_composite(crop(t, 8, 8, 8, 8))                # translucent outer cube
+    out.alpha_composite(crop(t, 6, 22, 6, 6), (1, 1))       # inner cube, drawn on top so the face reads at icon size
+    out.alpha_composite(crop(t, 34, 2, 2, 2), (1, 2))       # eyes and mouth
+    out.alpha_composite(crop(t, 34, 6, 2, 2), (5, 2))
+    out.alpha_composite(crop(t, 33, 9, 1, 1), (4, 5))
+    return out
+
+
+FACES = {
+    'husk': lambda: layered('entity/zombie/husk.png', 8, 8, 8, 8),
+    'stray': lambda: layered('entity/skeleton/stray.png', 8, 8, 8, 8, 'entity/skeleton/stray_overlay.png'),
+    'drowned': lambda: layered('entity/zombie/drowned.png', 8, 8, 8, 8, 'entity/zombie/drowned_outer_layer.png'),
+    'wither_skeleton': lambda: layered('entity/skeleton/wither_skeleton.png', 8, 8, 8, 8),
+    'enderman': lambda: layered('entity/enderman/enderman.png', 8, 8, 8, 8, 'entity/enderman/enderman_eyes.png'),
+    'piglin': piglin_face,
+    'spider': lambda: layered('entity/spider/spider.png', 40, 12, 8, 8, 'entity/spider/spider_eyes.png'),
+    'slime': slime_face,
+    'warden': lambda: layered('entity/warden/warden.png', 10, 42, 16, 16, 'entity/warden/warden_bioluminescent_layer.png'),
+    'blaze': lambda: layered('entity/blaze/blaze.png', 8, 8, 8, 8),
+    'witch': witch_face,
+}
 ITEMS = ['pufferfish', 'sweet_berries', 'glow_berries', 'cooked_cod', 'mushroom_stew', 'golden_carrot', 'chorus_fruit',
          'honey_bottle', 'cake']
 
@@ -198,9 +252,9 @@ def themed():
     for name in SPOT_BLOCKS:
         out = name.replace('_top', '').replace('_side0', '').replace('_side', '').replace('_front', '')
         save(first_frame(load(f'block/{name}.png')), out + '.png', 2)
-    for name, skin, x, y, w, h in FACES:
-        face = square(crop(load(skin), x, y, w, h)).resize((16, 16), Image.NEAREST)
-        save(face, name + '.png', 2)
+    for name, build in FACES.items():
+        face = square(build())
+        save(face, name + '.png', max(2, round(32 / face.width)))   # whole-pixel steps, about 32px
     for name in ITEMS:
         save(load(f'item/{name}.png'), name + '.png', 2)
 
