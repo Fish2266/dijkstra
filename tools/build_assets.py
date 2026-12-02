@@ -181,16 +181,20 @@ def layered(skin, x, y, w, h, *overlays):
     return out
 
 
-def piglin_face():
+PIGLIN_EARS = False   # ears make the head 16px wide, so the face draws smaller; off for now
+
+
+def piglin_face(ears=PIGLIN_EARS):
     t = load('entity/piglin/piglin.png')
     out = Image.new('RGBA', (16, 11))
-    # Ears flop out and down from the sides of the head: each is a 3x5 strip of the ear's outer face,
-    # sheared one pixel per column so it slants away from the head.
-    for (u, v), x0, outward in [((39, 10), 0, -1), ((53, 10), 13, 1)]:
-        ear = crop(t, u, v, 3, 5)
-        for i in range(3):
-            drop = (2 - i) if outward < 0 else i
-            out.alpha_composite(crop(ear, i, 0, 1, 5), (x0 + i, 1 + drop))
+    if ears:
+        # Ears flop out and down from the sides of the head: each is a 3x5 strip of the ear's outer face,
+        # sheared one pixel per column so it slants away from the head.
+        for (u, v), x0, outward in [((39, 10), 0, -1), ((53, 10), 13, 1)]:
+            ear = crop(t, u, v, 3, 5)
+            for i in range(3):
+                drop = (2 - i) if outward < 0 else i
+                out.alpha_composite(crop(ear, i, 0, 1, 5), (x0 + i, 1 + drop))
     out.alpha_composite(crop(t, 8, 8, 10, 8), (3, 0))       # head front, 10x8
     out.alpha_composite(crop(t, 32, 2, 4, 4), (6, 4))       # snout, lower middle
     out.alpha_composite(crop(t, 3, 1, 1, 2), (5, 6))        # tusks either side of the snout
@@ -201,7 +205,13 @@ def piglin_face():
 def witch_face():
     t = load('entity/witch/witch.png')
     out = Image.new('RGBA', (10, 14))
-    out.alpha_composite(crop(t, 7, 83, 7, 4), (2, 0))       # hat crown (the tip is left off to keep the face big)
+    # Hat crown (the tip is left off to keep the face big). It is 7px wide over a 10px brim, which can't
+    # center, so its middle column (the gem) is doubled to make it 8px wide.
+    crown = crop(t, 7, 83, 7, 4)
+    wide = Image.new('RGBA', (8, 4))
+    wide.alpha_composite(crop(crown, 0, 0, 4, 4), (0, 0))
+    wide.alpha_composite(crop(crown, 3, 0, 4, 4), (4, 0))
+    out.alpha_composite(wide, (1, 0))
     out.alpha_composite(crop(t, 8, 8, 8, 10), (1, 3))       # face, 8x10 (under the brim)
     out.alpha_composite(crop(t, 10, 74, 10, 2), (0, 3))     # brim
     out.alpha_composite(crop(t, 26, 2, 2, 4), (4, 9))       # nose
