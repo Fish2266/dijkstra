@@ -59,7 +59,7 @@
     S = {
       idx: i, L, mode: L.scoutRequired ? 'plan' : 'walk', pos: L.start, hearts: L.hearts || DEFAULT_HEARTS, maxHearts: L.hearts || DEFAULT_HEARTS, trail: [L.start], zombie: null,
       regret: 0, offSteps: 0, hintUsed: false, moves: 0, lost: 0,
-      scout: null, scoutDone: false, planStale: false, scoutUnlocked: !L.scoutRequired, scoutMistakes: 0,
+      scout: null, scoutDone: false, planStale: false, scoutMistakes: 0,
       busy: false, ended: false, hintTarget: null, flashes: {}, zap: null, showRoutes: null,
       bestAtStart: Graph.bestRoute(L, L.start, L.home).cost, conflictExplained: false, villagerXY: null,
     };
@@ -67,7 +67,7 @@
     say(`<span class="y">${L.name}</span>: get the villager to the house.`);
     if (L.scoutRequired) {
       S.scout = Graph.dijkstraStart(L, L.start);
-      say('Plan this level with Dijkstra first. Walking unlocks once the house has a torch.', 'b');
+      say('Plan this level with Dijkstra before you walk. You can switch to Walk any time, but planning first is how you find the cheapest route.', 'b');
     }
     renderAll();
     if (intro) showIntro();
@@ -261,7 +261,6 @@
 
   function openWalk() {
     if (!S || S.busy || S.ended) return;
-    if (!S.scoutUnlocked) { say('Walking unlocks once your plan reaches the house. Keep lighting torches.', 'b'); return; }
     stopAuto();
     S.mode = 'walk';
     renderAll();
@@ -313,7 +312,7 @@
       setTimeout(() => showConflict(res.conflicts[0]), 300);
     }
     if (id === S.L.home) {
-      S.scoutDone = true; S.scoutUnlocked = true;
+      S.scoutDone = true;
       stopAuto();
       const route = Graph.dijkstraRoute(s, S.L.home);
       say(`The house is lit. Dijkstra says the cheapest route costs ${s.dist[S.L.home]} hearts: ${route.map(nodeName).join(' → ')}.`, 'g');
@@ -465,8 +464,6 @@
     tw.setAttribute('aria-selected', String(!planning));
     tp.setAttribute('aria-selected', String(planning));
     tw.disabled = S.ended; tp.disabled = S.ended;
-    tw.classList.toggle('locked', !S.scoutUnlocked);
-    tw.title = S.scoutUnlocked ? '' : 'Unlocks when your plan reaches the house';
     $('walkCard').hidden = planning;
     $('planCard').hidden = !planning;
     $('boardFrame').classList.toggle('planning', planning);
@@ -474,12 +471,11 @@
     // Walk card
     const stale = S.scout && S.planStale;
     $('walkStatus').innerHTML = S.ended ? 'Level complete.'
-      : !S.scoutUnlocked ? 'Walking unlocks once your plan reaches the house. Open <strong>Plan with Dijkstra</strong>.'
       : stale ? '<strong>The zombie changed the map.</strong> Your plan is out of date.'
       : S.scoutDone ? `Plan ready: the gold footprints show the cheapest route. Click a glowing spot to walk.`
       : `You are at the ${nodeName(S.pos)}. Click a glowing spot to walk there.`;
     $('btnReplan').hidden = !stale || S.ended;
-    $('btnHint').disabled = S.ended || !S.scoutUnlocked;
+    $('btnHint').disabled = S.ended;
 
     // Plan card
     if (planning && S.scout) {
@@ -537,7 +533,7 @@
 
   function renderBoard() {
     const L = S.L;
-    const reach = (S.mode === 'walk' && !S.ended && !S.busy && S.scoutUnlocked) ? Graph.outEdges(L, S.pos) : [];
+    const reach = (S.mode === 'walk' && !S.ended && !S.busy) ? Graph.outEdges(L, S.pos) : [];
     const reachIds = new Set(reach.map(o => o.to));
     const reachEdges = new Set(reach.map(o => o.edge));
     const s = S.planStale ? null : S.scout; // an out-of-date plan isn't drawn

@@ -36,7 +36,7 @@ Two tabs decide what clicking the map does, and a strip above the map always say
 - **Walk**: click a glowing spot to walk the trail to it. The spyglass shows the best next step (limits you to 2 stars). When the zombie changes the map, the Walk card says your plan is out of date and offers **Re-plan from here**.
 - **Plan with Dijkstra**: click spots to light torches, Dijkstra's way. The plan card tells you exactly which spot to light next, shows progress, and explains the rules under "How Dijkstra plans". **Light the next torch for me** and **Finish the plan for me** do it for you (limits you to 2 stars). Once the house is lit, the game switches back to Walk with gold footprints on the cheapest route.
 
-On levels that require planning, the Walk tab stays locked until your plan reaches the house.
+Levels that teach planning open on the Plan tab, but Walk is never locked: you can switch and walk at any time.
 
 ### Levels
 

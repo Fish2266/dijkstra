@@ -138,8 +138,6 @@ h1 { font-family: var(--f-display); font-weight: 700; font-size: 40px; margin: 0
   background: #ececec; color: #2f2f2f; text-shadow: none;
   box-shadow: inset 2px 2px #fff, inset -2px -2px #a0a0a0, 0 4px 0 -1px #f6c544;
 }
-.mode-tab.locked { color: #cfcfcf; }
-.mode-tab.locked::after { content: "locked"; font-size: 16px; color: #ffd27a; margin-left: 2px; }
 .mode-tab:disabled { cursor: default; opacity: .7; }
 .mode-card { display: grid; gap: 10px; }
 .mode-card .actions { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }

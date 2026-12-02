@@ -7,7 +7,7 @@
 //   ground / path   texture names for the board and trails (assets/ground_<ground>.png, assets/path_<path>.png)
 //   tint            a color laid over the ground (night levels); tintOpacity defaults to 0.38
 //   hearts          starting hearts (default 10)
-//   scoutRequired   walking unlocks only once the player plans with Dijkstra
+//   scoutRequired   the level opens on the Plan tab with a fresh plan (walking is never locked)
 //   sabotageEvery   the zombie pours lava on your cheapest route every N moves
 //   cursed          has negative one-way rails; stars use the true best route (Bellman-Ford)
 
@@ -113,7 +113,7 @@ const LEVELS = [
     name: 'The Torch Trail',
     story: 'Too many trails to guess. Scout the map the way Dijkstra would before you take a single step.',
     goals: [
-      'Press "Plan with Dijkstra" and light torches yourself. The house unlocks walking once it is lit.',
+      'Press "Plan with Dijkstra" and light torches yourself until the house is lit, then walk.',
       'Always light the unlit spot with the smallest number on its signpost.',
       'When you light a spot, update its neighbors\' signposts if you found a cheaper total.',
     ],
@@ -264,7 +264,7 @@ const LEVELS = [
     name: 'The Deep Mine',
     story: "The villager fell into an abandoned mine. Twelve caves, twenty-one tunnels, and barely enough hearts to get out.",
     goals: [
-      "Plan by hand before you move. Walking unlocks once the house has a torch.",
+      "Plan by hand before you move, until the house has a torch.",
       "The best route costs 9 and you have 11 hearts. You can afford one wasted heart.",
       "Signposts will keep dropping as cheaper tunnels turn up. A spot is only final when its torch is lit.",
     ],
@@ -456,7 +456,7 @@ const LEVELS = [
     name: 'Desert Temple',
     story: 'The villager is lost inside a desert temple. Husks guard the halls and the floors are rigged with TNT.',
     goals: [
-      'Plan by hand before you move: 14 spots, and the house unlocks walking once it has a torch.',
+      'Plan by hand before you move: 14 spots, until the house has a torch.',
       'The cheapest route costs 7 over 8 trails. You have 10 hearts.',
       'Greedy walking costs 15 hearts, more than you have.',
     ],
