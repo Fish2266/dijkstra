@@ -236,12 +236,39 @@ ITEMS = ['pufferfish', 'sweet_berries', 'glow_berries', 'cooked_cod', 'mushroom_
          'honey_bottle', 'cake']
 
 
-def square(im):
-    """Pad a non-square crop (piglin snout, witch face) onto a transparent square, centered."""
-    side = max(im.size)
-    out = Image.new('RGBA', (side, side))
-    out.alpha_composite(im, ((side - im.width) // 2, (side - im.height) // 2))
+ICON = 64      # head icons: content centered on a 64px square, so heads of every shape line up in a trail label
+RIM = 4        # px of light rim around dark heads so they don't vanish on dark label backgrounds
+
+
+def framed(im):
+    """Scale a head by whole pixels and center it on an ICON square. Dark heads get a light rim."""
+    im = im.crop(im.getbbox())
+    k = (ICON - 2 * RIM - 2) // max(im.size)
+    im = im.resize((im.width * k, im.height * k), Image.NEAREST)
+    out = Image.new('RGBA', (ICON, ICON))
+    pos = ((ICON - im.width) // 2, (ICON - im.height) // 2)
+    if is_dark(im):
+        a = im.getchannel('A').point(lambda v: 255 if v > 40 else 0)
+        rim = Image.new('L', (ICON, ICON))
+        for dx in range(-RIM, RIM + 1):
+            for dy in range(-RIM, RIM + 1):
+                if dx * dx + dy * dy <= RIM * RIM + 1:
+                    rim.paste(255, (pos[0] + dx, pos[1] + dy), a)
+        out.paste((205, 205, 215, 235), (0, 0), rim)
+    out.alpha_composite(im, pos)
     return out
+
+
+def is_dark(im):
+    """True when the head's outer ring of pixels is largely near-black (enderman, wither skeleton, warden, spider, witch hat)."""
+    px = im.load()
+    a = im.getchannel('A')
+    edge = [px[x, y] for x in range(im.width) for y in range(im.height) if px[x, y][3] > 40 and (
+        x == 0 or y == 0 or x == im.width - 1 or y == im.height - 1 or
+        min(a.getpixel((x + dx, y + dy)) if 0 <= x + dx < im.width and 0 <= y + dy < im.height else 0
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))) <= 40)]
+    dark = sum(0.2126 * r + 0.7152 * g + 0.0722 * b < 60 for r, g, b, _ in edge)
+    return dark >= 0.4 * len(edge)
 
 
 def themed():
@@ -253,8 +280,7 @@ def themed():
         out = name.replace('_top', '').replace('_side0', '').replace('_side', '').replace('_front', '')
         save(first_frame(load(f'block/{name}.png')), out + '.png', 2)
     for name, build in FACES.items():
-        face = square(build())
-        save(face, name + '.png', max(2, round(32 / face.width)))   # whole-pixel steps, about 32px
+        save(framed(build()), name + '.png')
     for name in ITEMS:
         save(load(f'item/{name}.png'), name + '.png', 2)
 
