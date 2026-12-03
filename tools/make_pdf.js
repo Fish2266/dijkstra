@@ -33,7 +33,7 @@ const URL = 'http://localhost:8765/print.html';
   if (spills.length) { console.error(spills.join('\n')); process.exitCode = 1; }
   const boards = await page.$$('svg.board');
   for (const [i, svg] of boards.entries()) {
-    const jpg = await svg.screenshot({ type: 'jpeg', quality: 82 });
+    const jpg = await svg.screenshot({ type: 'jpeg', quality: 78 });
     await svg.evaluate((el, src) => {
       const img = new Image();
       img.className = 'board-img';

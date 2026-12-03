@@ -10,25 +10,38 @@
   const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
   // ---------- the numbers behind each sheet ----------
-  // A 3-star walk: the cheapest step every move (never straight back onto the zombie), with the zombie's
-  // lava poured exactly as the game does. On levels without lava this is the cheapest route.
-  function threeStarWalk(L0) {
-    const L = JSON.parse(JSON.stringify(L0));
-    let pos = L.start, zombie = null, moves = 0, lost = 0;
+  // The best possible walk, which sets the 3-star score: an exhaustive search over every walk home that never
+  // steps back onto the zombie, with the zombie's lava poured exactly as the game does. Without lava this is
+  // the cheapest route. With lava it can beat re-planning move by move, by steering where the lava lands.
+  // Pruned with the cheapest remaining cost (lava only ever adds cost), so it takes milliseconds.
+  function bestWalk(L0) {
+    const hearts = L0.hearts || DEFAULT_HEARTS;
+    let best = Infinity, bestSteps = [];
     const steps = [];
-    while (pos !== L.home && moves < 60) {
-      const next = Graph.stepOptions(L, pos, zombie).steps[0];
-      if (!next) break;
-      lost += next.w; moves++;
-      const step = { from: pos, to: next.to, w: next.w };
-      zombie = pos; pos = next.to;
-      if (pos !== L.home && L.sabotageEvery && moves % L.sabotageEvery === 0) {
-        const e = Graph.pickSabotage(L, pos);
-        if (e) { e.items.push('lava'); step.lava = e; }
+    const go = (L, pos, zombie, moves, lost) => {
+      if (pos === L0.home) {
+        if (lost < best || (lost === best && steps.length < bestSteps.length)) { best = lost; bestSteps = steps.slice(); }
+        return;
       }
-      steps.push(step);
-    }
-    return { steps, lost, lava: steps.filter(s => s.lava).length };
+      if (moves >= 20) return;
+      const rest = Graph.distTo(L, L0.home);
+      for (const o of Graph.outEdges(L, pos)) {
+        if (o.to === zombie) continue;
+        const now = lost + o.w;
+        if (now >= hearts || now + rest[o.to] > best || (now + rest[o.to] === best && steps.length + 1 >= bestSteps.length)) continue;
+        let next = L, lava = null;
+        if (o.to !== L0.home && L.sabotageEvery && (moves + 1) % L.sabotageEvery === 0) {
+          next = JSON.parse(JSON.stringify(L));
+          lava = Graph.pickSabotage(next, o.to);
+          if (lava) lava.items.push('lava');
+        }
+        steps.push({ from: pos, to: o.to, w: o.w, lava });
+        go(next, o.to, pos, moves + 1, now);
+        steps.pop();
+      }
+    };
+    go(JSON.parse(JSON.stringify(L0)), L0.start, null, 0, 0);
+    return { steps: bestSteps, lost: best, lava: bestSteps.filter(s => s.lava).length };
   }
 
   function dijkstraPlan(L) {
@@ -55,6 +68,7 @@
     let out = `<defs>
       <pattern id="pGround" width="64" height="64" patternUnits="userSpaceOnUse"><image href="${A(L.ground ? `ground_${L.ground}.png` : 'grass.png')}" width="64" height="64"/></pattern>
       <pattern id="pTrail" width="32" height="32" patternUnits="userSpaceOnUse"><image href="${A(L.path ? `path_${L.path}.png` : 'dirt_path.png')}" width="32" height="32"/></pattern>
+      <radialGradient id="gDread"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
       <pattern id="pRail" width="32" height="32" patternUnits="userSpaceOnUse" patternTransform="rotate(90)"><image href="${A('gravel.png')}" width="32" height="32"/><image href="${A('rail.png')}" width="32" height="32"/></pattern>
     </defs>
     <rect x="-1000" y="-1000" width="3000" height="3000" fill="url(#pGround)"/>`;
@@ -108,7 +122,7 @@
 
   // The part of the board a level actually uses (spots, names, signposts, trail labels), so the sheet can
   // crop to it and print the level as big as the page allows.
-  function contentBox(L) {
+  function contentBoxes(L) {
     const boxes = [];
     for (const n of L.nodes) {
       boxes.push(n.home ? [n.x - 50, n.y - 112, n.x + 50, n.y + 64] : [n.x - 38, n.y - 86, n.x + 38, n.y + 38]);
@@ -119,10 +133,58 @@
       const W = Graph.labelWidth(L.edges[k].items);
       boxes.push([x - W / 2, y - 17, x + W / 2, y + 17]);
     });
+    return boxes;
+  }
+  function contentBox(L) {
+    const boxes = contentBoxes(L);
     const pad = 16, BW = L.boardW || 1000, BH = L.boardH || 600;
     const x0 = Math.max(0, Math.min(...boxes.map(b => b[0])) - pad), y0 = Math.max(0, Math.min(...boxes.map(b => b[1])) - pad);
     const x1 = Math.min(BW, Math.max(...boxes.map(b => b[2])) + pad), y1 = Math.min(BH, Math.max(...boxes.map(b => b[3])) + pad);
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+
+  // The zombie lurks at the edge of the map: the first clear spot found, corners first, where it covers no
+  // spot, name, signpost, label or trail. Returns its box in board units, or null if there is no room.
+  function zombieSpot(L, view) {
+    for (const ZW of [64, 56, 48, 40]) {
+      const at = zombieSpotSized(L, view, ZW, ZW * 2);
+      if (at) return at;
+    }
+    return null;
+  }
+  function zombieSpotSized(L, view, ZW, ZH) {
+    const boxes = contentBoxes(L);
+    const trails = L.edges.map(e => [L.nodes.find(n => n.id === e.a), L.nodes.find(n => n.id === e.b)]);
+    const clear = (x, y) => {
+      const b = [x - 6, y - 6, x + ZW + 6, y + ZH + 6];
+      if (boxes.some(q => q[0] < b[2] && b[0] < q[2] && q[1] < b[3] && b[1] < q[3])) return false;
+      return !trails.some(([a, c]) => {
+        const len = Math.hypot(c.x - a.x, c.y - a.y);
+        for (let d = 0; d <= len; d += 8) {
+          const px = a.x + (c.x - a.x) * d / len, py = a.y + (c.y - a.y) * d / len;
+          if (px > b[0] - 18 && px < b[2] + 18 && py > b[1] - 18 && py < b[3] + 18) return true;
+        }
+        return false;
+      });
+    };
+    const inset = 14;
+    const xs = [view.x + inset, view.x + view.w - inset - ZW], ys = [view.y + view.h - inset - ZH, view.y + inset];
+    const tries = [];
+    for (const y of ys) for (const x of xs) tries.push([x, y]);   // corners: bottom-left, bottom-right, top-left, top-right
+    for (let t = 0; t <= 1; t += 0.02) for (const y of ys) tries.push([view.x + inset + t * (view.w - 2 * inset - ZW), y]);
+    for (let t = 0; t <= 1; t += 0.02) for (const x of xs) tries.push([x, view.y + inset + t * (view.h - 2 * inset - ZH)]);
+    const at = tries.find(([x, y]) => clear(x, y));
+    return at ? { x: at[0], y: at[1], w: ZW, h: ZH } : null;
+  }
+
+  function zombieSVG(z) {
+    if (!z) return '';
+    const cx = z.x + z.w / 2;
+    return `<g class="lurker">
+      <ellipse cx="${cx}" cy="${z.y + z.h / 2}" rx="${z.w * 1.3}" ry="${z.h * 0.8}" fill="url(#gDread)"/>
+      <ellipse cx="${cx}" cy="${z.y + z.h - 2}" rx="${z.w * 0.55}" ry="${z.w / 6}" fill="#000" opacity=".45"/>
+      <image href="${A('zombie.png')}" x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}"/>
+    </g>`;
   }
 
   const copy = L => JSON.parse(JSON.stringify(L));
@@ -184,29 +246,22 @@
     const [lo, hi] = r;
     const unit = Math.abs(hi) === 1 ? 'heart' : 'hearts';
     const cap = s => s[0].toUpperCase() + s.slice(1);
-    if (lo === hi) return `${cap(word(lo))} ${unit} exactly`;
+    if (lo === hi) return `${cap(word(lo))} ${unit}`;
     if (lo < 0 && hi >= 0) return `Gain ${-lo} to lose ${hi} ${unit}`;
     return `${cap(word(lo))}${hi === lo + 1 ? ' or ' : ' to '}${Math.abs(hi)} ${unit}`;
   }
 
-  function features(L) {
-    const f = [];
-    if (L.sabotageEvery) f.push([A('lava.png'), L.sabotageEvery === 1 ? 'Lava after every move' : `Lava every ${L.sabotageEvery} moves`]);
-    if (L.edges.some(e => e.rail)) f.push([A('rail.png'), L.cursed ? 'Cursed rails give hearts back' : 'One-way rails']);
-    if (L.scoutRequired) f.push([A('torch_icon.png'), 'Plan with Dijkstra before you walk']);
-    if (!f.length) f.push([A('zombie.png'), 'The zombie follows one step behind']);
-    return f.map(([img, t]) => `<li><img src="${img}" alt="">${t}</li>`).join('');
-  }
-
   function front(L, i) {
     const hearts = L.hearts || DEFAULT_HEARTS;
-    const target = threeStarWalk(L).lost;
+    const target = bestWalk(L).lost;
     const W = PAGE_W - 2 * MARGIN, H = PAGE_H - 2 * MARGIN - HEAD - GAP;
     const B = stretch(squeeze(L, W / H), W / H);
     // Pad the crop to the page's exact shape, so the board fills the space edge to edge.
     const c = contentBox(B);
     if (c.w / c.h > W / H) { const h = c.w * H / W; c.y -= (h - c.h) / 2; c.h = h; } else { const w = c.h * W / H; c.x -= (w - c.w) / 2; c.w = w; }
-    const svg = boardSVG(B).replace('viewBox="0 0 1000 600"', `viewBox="${c.x.toFixed(1)} ${c.y.toFixed(1)} ${c.w.toFixed(1)} ${c.h.toFixed(1)}" style="width:${W}in;height:${H}in"`);
+    const z = zombieSpot(B, c);
+    if (!z) console.warn(`${L.name}: no room for the zombie in a corner`);
+    const svg = boardSVG(B).replace('</svg>', zombieSVG(z) + '</svg>').replace('viewBox="0 0 1000 600"', `viewBox="${c.x.toFixed(1)} ${c.y.toFixed(1)} ${c.w.toFixed(1)} ${c.h.toFixed(1)}" style="width:${W}in;height:${H}in"`);
     const ranges = starRanges(target, hearts);
     const slot = (n, r) => `<div class="star-slot${r ? '' : ' off'}">
         <div class="slot-stars">${`<img src="${A('nether_star.png')}" alt="">`.repeat(n)}</div>
@@ -215,11 +270,7 @@
     return `<section class="sheet front">
       <header class="hero">
         <div class="lvl-badge"><span class="lvl-word">Level</span><span class="lvl-num">${i + 1}</span></div>
-        <div class="hero-title">
-          <div class="kicker">Villager Escape · ${i + 1} of ${LEVELS.length}</div>
-          <h1>${esc(L.name)}</h1>
-          <ul class="chips">${features(L)}</ul>
-        </div>
+        <div class="hero-title"><h1>${esc(L.name)}</h1></div>
         <div class="hearts-slot"><img src="${A('heart_full.png')}" alt=""><span class="hearts-num">${hearts}</span><span class="hearts-cap">hearts to start</span></div>
         <div class="star-slots">${slot(3, ranges[0])}${slot(2, ranges[1])}${slot(1, ranges[2])}</div>
       </header>
@@ -229,7 +280,7 @@
 
   // ---------- back: Dijkstra's plan for this level, and the answers ----------
   function back(L, i) {
-    const walk = threeStarWalk(L);
+    const walk = bestWalk(L);
     const plan = dijkstraPlan(L);
     const best = Graph.bestRoute(L, L.start, L.home);
     const name = id => L.nodes.find(n => n.id === id).name;
@@ -237,11 +288,13 @@
     // The notebook, big enough to fill in with a dry-erase marker on a laminated sheet: spots split into two
     // side-by-side tables on bigger levels, and the rows stretch to fill the page.
     const half = L.nodes.length > 7 ? Math.ceil(L.nodes.length / 2) : L.nodes.length;
+    const order = n => (n.id === L.start ? 0 : n.home ? 2 : 1);   // START first, the house last
+    const spots = L.nodes.slice().sort((a, b) => order(a) - order(b));
     const table = nodes => `<table class="notebook">
       <thead><tr><th>Spot</th><th>Signpost</th><th>Came from</th><th>Torch</th></tr></thead>
       <tbody>${nodes.map(n => `<tr><td><img src="${A(n.home ? 'house.png' : n.block)}" alt=""><span>${esc(n.name)}${n.id === L.start ? '<i>start</i>' : ''}</span></td><td></td><td></td><td></td></tr>`).join('')}</tbody>
     </table>`;
-    const tables = [L.nodes.slice(0, half), L.nodes.slice(half)].filter(t => t.length).map(table).join('');
+    const tables = [spots.slice(0, half), spots.slice(half)].filter(t => t.length).map(table).join('');
 
     const torchOrder = plan.s.order.map((id, k) => `${k + 1}. ${esc(name(id))} ${plan.s.dist[id]}`).join(' · ');
     const routeTxt = r => r.map(id => esc(name(id))).join(' → ');
@@ -253,9 +306,9 @@
     }
     if (L.sabotageEvery) {
       const steps = walk.steps.map(s => `${esc(name(s.to))} (${heartDelta(s.w)})${s.lava ? ` <i>lava on ${esc(name(s.lava.a))}–${esc(name(s.lava.b))}</i>` : ''}`).join(' → ');
-      ans.push(`<p><b>3-star walk, re-planning after every lava:</b> ${esc(name(L.start))} → ${steps}. Total ${walk.lost}.</p>`);
+      ans.push(`<p><b>Best walk (3 stars):</b> ${esc(name(L.start))} → ${steps}. Total ${walk.lost}.</p>`);
     } else if (walk.lost !== best.cost) {
-      ans.push(`<p><b>3-star walk</b> (the zombie blocks stepping straight back): ${esc(name(L.start))} → ${walk.steps.map(s => esc(name(s.to))).join(' → ')}, costing ${walk.lost}.</p>`);
+      ans.push(`<p><b>Best walk (3 stars)</b>, since the zombie blocks stepping straight back: ${esc(name(L.start))} → ${walk.steps.map(s => esc(name(s.to))).join(' → ')}, costing ${walk.lost}.</p>`);
     }
 
     const notes = [];
@@ -286,7 +339,7 @@
   const fit = () => {
     for (const h of document.querySelectorAll('.hero h1, .back-head h1')) {
       const box = h.closest('.hero-title') || h;
-      for (const size of [32, 24]) {
+      for (const size of h.closest('.hero') ? [40, 32, 24] : [32, 24]) {
         if (h.scrollWidth <= h.clientWidth + 1 && box.scrollHeight <= box.clientHeight + 1) break;
         h.style.fontSize = size + 'px';
       }
