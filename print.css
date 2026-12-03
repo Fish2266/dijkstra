@@ -39,11 +39,12 @@ h3 { font: 700 16px var(--pixel); margin: 0 0 2px; }
   box-shadow: inset 3px 3px 0 #fff, inset -3px -3px 0 #555;
 }
 .lvl-badge {
-  flex: none; width: 0.8in; display: flex; align-items: center; justify-content: center;
+  flex: none; width: 0.9in; display: flex; align-items: center; justify-content: center;
   background: #2b2b2b; box-shadow: inset 3px 3px 0 #000, inset -3px -3px 0 #6b6b6b;
-  font: 700 48px/1 var(--pixel); color: #f6c544; text-shadow: 3px 3px 0 #5a3d00;
+  font: 700 32px/1 var(--pixel); color: #f6c544; text-shadow: 2px 2px 0 #5a3d00;
 }
-.lvl-badge.two { font-size: 32px; }
+/* The pack font's digits sit high in their line box: nudge so the ink (with its shadow) is centered. */
+.lvl-badge span { position: relative; top: 3px; left: 1px; }
 .hero-title { flex: 1; min-width: 0; overflow: hidden; display: flex; align-items: center; padding-left: 0.04in; }
 .hero h1 { font: 700 48px/1.08 var(--pixel); margin: 0; color: #1e1e1e; text-shadow: 3px 3px 0 #fff; white-space: nowrap; overflow: hidden; max-height: 100%; }
 /* Inventory slots: a body, and one small caption saying what the numbers count */

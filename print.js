@@ -261,7 +261,7 @@
       </div>`;
     return `<section class="sheet front">
       <header class="hero">
-        <div class="lvl-badge${i + 1 >= 10 ? ' two' : ''}" aria-label="Level ${i + 1}">${i + 1}</div>
+        <div class="lvl-badge" aria-label="Level ${i + 1}"><span>${i + 1}</span></div>
         <div class="hero-title"><h1>${esc(L.name)}</h1></div>
         <div class="slot hearts-slot">
           <div class="slot-body"><img src="${A('heart_full.png')}" alt=""><span class="big-num">${hearts}</span></div>
