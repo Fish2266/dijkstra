@@ -240,16 +240,8 @@
     const range = (lo, hi) => (lo > hi ? null : [lo, hi]);
     return [range(target, target), range(target + 1, Math.min(target + 2, max)), range(target + 3, max)];
   }
-  function loseText(r) {
-    if (!r) return 'Not possible: you would faint';
-    const word = k => (k < 0 ? `gain ${-k}` : `lose ${k}`);
-    const [lo, hi] = r;
-    const unit = Math.abs(hi) === 1 ? 'heart' : 'hearts';
-    const cap = s => s[0].toUpperCase() + s.slice(1);
-    if (lo === hi) return `${cap(word(lo))} ${unit}`;
-    if (lo < 0 && hi >= 0) return `Gain ${-lo} to lose ${hi} ${unit}`;
-    return `${cap(word(lo))}${hi === lo + 1 ? ' or ' : ' to '}${Math.abs(hi)} ${unit}`;
-  }
+  // A star range as shown in the header: "9", "5–6", or "—" when you would faint first.
+  const rangeText = r => (!r ? '—' : r[0] === r[1] ? String(r[0]) : `${r[0]}–${r[1]}`);
 
   function front(L, i) {
     const hearts = L.hearts || DEFAULT_HEARTS;
@@ -263,16 +255,22 @@
     if (!z) console.warn(`${L.name}: no room for the zombie in a corner`);
     const svg = boardSVG(B).replace('</svg>', zombieSVG(z) + '</svg>').replace('viewBox="0 0 1000 600"', `viewBox="${c.x.toFixed(1)} ${c.y.toFixed(1)} ${c.w.toFixed(1)} ${c.h.toFixed(1)}" style="width:${W}in;height:${H}in"`);
     const ranges = starRanges(target, hearts);
-    const slot = (n, r) => `<div class="star-slot${r ? '' : ' off'}">
-        <div class="slot-stars">${`<img src="${A('nether_star.png')}" alt="">`.repeat(n)}</div>
-        <div class="slot-cap">${loseText(r)}</div>
+    const cell = (n, r) => `<div class="star-cell${r ? '' : ' off'}">
+        <div class="cell-stars">${`<img src="${A('nether_star.png')}" alt="">`.repeat(n)}</div>
+        <div class="cell-num">${rangeText(r)}</div>
       </div>`;
     return `<section class="sheet front">
       <header class="hero">
-        <div class="lvl-badge"><span class="lvl-word">Level</span><span class="lvl-num">${i + 1}</span></div>
+        <div class="lvl-badge${i + 1 >= 10 ? ' two' : ''}" aria-label="Level ${i + 1}">${i + 1}</div>
         <div class="hero-title"><h1>${esc(L.name)}</h1></div>
-        <div class="hearts-slot"><img src="${A('heart_full.png')}" alt=""><span class="hearts-num">${hearts}</span><span class="hearts-cap">hearts to start</span></div>
-        <div class="star-slots">${slot(3, ranges[0])}${slot(2, ranges[1])}${slot(1, ranges[2])}</div>
+        <div class="slot hearts-slot">
+          <div class="slot-body"><img src="${A('heart_full.png')}" alt=""><span class="big-num">${hearts}</span></div>
+          <div class="slot-cap">start</div>
+        </div>
+        <div class="slot star-slot">
+          <div class="slot-body">${cell(3, ranges[0])}${cell(2, ranges[1])}${cell(1, ranges[2])}</div>
+          <div class="slot-cap">hearts lost</div>
+        </div>
       </header>
       <div class="board-wrap">${svg}</div>
     </section>`;
@@ -333,18 +331,86 @@
     </section>`;
   }
 
-  document.getElementById('sheets').innerHTML = LEVELS.map((L, i) => front(L, i) + back(L, i)).join('');
+  // ---------- the last page: how to play, printed on its own ----------
+  function instructions() {
+    const nums = f => LEVELS.map((L, i) => (f(L) ? i + 1 : null)).filter(Boolean);
+    const list = a => a.join(', ');
+    const lavaEvery1 = nums(L => L.sabotageEvery === 1), lavaEvery2 = nums(L => L.sabotageEvery === 2);
+    const maxHearts = Math.max(...LEVELS.map(L => L.hearts || DEFAULT_HEARTS));
+    const maxSpots = Math.max(...LEVELS.map(L => L.nodes.length));
+    const icon = (src, cls = '') => `<img class="${cls}" src="${A(src)}" alt="">`;
+    return `<section class="sheet howto">
+      <header class="howto-head">
+        <h1>Villager Escape: how to play</h1>
+        <p>Walk the villager from START to the house, losing as few hearts as you can.</p>
+      </header>
+      <div class="howto-cols">
+        <div>
+          <h2>You need</h2>
+          <ul class="tight-list">
+            <li>A villager and a zombie</li>
+            <li>Heart tokens: up to ${maxHearts}, plus spares for food</li>
+            <li>Torches: one per spot, up to ${maxSpots}</li>
+            <li>Lava tokens, for lava levels</li>
+            <li>A dry-erase marker</li>
+          </ul>
+          <h2>The map</h2>
+          <dl class="legend-list">
+            <dt>${icon('nether_star.png')}</dt><dd>The header gives the level, your starting hearts, and the hearts lost that earn 3, 2 or 1 stars. "—" means you would faint first.</dd>
+            <dt><span class="mini-label"><img src="${A('heart_full.png')}" alt=""><b class="loss">−3</b></span></dt><dd>A trail costs the number on its label. The items show why.</dd>
+            <dt><span class="mini-label"><img src="${A('heart_absorbing_full.png')}" alt=""><b class="gain">+4</b></span></dt><dd>A gold heart gives hearts back.</dd>
+            <dt>${icon('rail.png')}</dt><dd>Rails run one way, following the arrows.</dd>
+            <dt><span class="mini-sign"></span></dt><dd>Signposts are blank, for your Dijkstra numbers.</dd>
+          </dl>
+        </div>
+        <div>
+          <h2>Playing</h2>
+          <ol class="tight-list">
+            <li>Put the villager on START and take the starting hearts.</li>
+            <li>Each move, walk one trail to the next spot and pay its label: give back tokens for <b class="loss">−</b>, take tokens for <b class="gain">+</b>.</li>
+            <li>After your first move, put the zombie on the spot you just left. After every move it steps onto the spot you just left, so you can't turn straight back. If you walk onto it, it catches you.</li>
+            <li>Reach the house to win. If your hearts reach 0, even on the house, you faint.</li>
+            <li>Count the hearts you lost (food counts back) and check the header for your stars. 3 stars is the fewest hearts anyone can lose on that level.</li>
+          </ol>
+          <h2>${icon('lava.png', 'h-icon')}Lava</h2>
+          <p>On levels ${list(nums(L => L.sabotageEvery))}, after every move (levels ${list(lavaEvery1)}) or every second move (levels ${list(lavaEvery2)}), unless the villager is home, the zombie pours lava. Find the villager's cheapest route home from where it stands and put a lava token on that route's first trail, or on the next one if that trail already has 2. Each token adds ${ITEMS.lava.cost} to the trail's cost. A second player can be the zombie.</p>
+        </div>
+        <div>
+          <h2>${icon('torch_icon.png', 'h-icon')}Dijkstra</h2>
+          <p>The back of each sheet has Dijkstra's steps and a notebook. Use them to find the cheapest route before you walk, and again whenever lava changes the map.</p>
+          <p><b>Plan first</b> on levels ${list(nums(L => L.scoutRequired))}: fill in the notebook until the house is lit before your first move.</p>
+          <p><b>Cursed rails</b> on levels ${list(nums(L => L.cursed))}: some rails give hearts back. Dijkstra assumes no trail does, so its answer is wrong there. The answer key gives the true cheapest route.</p>
+          <table class="terms">
+            <tr><th>On the sheet</th><th>In Dijkstra's algorithm</th></tr>
+            <tr><td>Spot</td><td>Node</td></tr>
+            <tr><td>Trail</td><td>Edge</td></tr>
+            <tr><td>Label number</td><td>Edge weight</td></tr>
+            <tr><td>Signpost</td><td>Distance so far</td></tr>
+            <tr><td>Torch</td><td>Finished node: its distance is final</td></tr>
+            <tr><td>Came from</td><td>Previous node on the cheapest route</td></tr>
+          </table>
+          <p class="print-tip">The answer key is upside down at the bottom of each back. Print the level sheets double-sided, flipping on the short edge, and this page on its own.</p>
+        </div>
+      </div>
+    </section>`;
+  }
 
-  // Long level names step down a size until they fit the header (width, and height when the tags wrap).
+  document.getElementById('sheets').innerHTML = LEVELS.map((L, i) => front(L, i) + back(L, i)).join('') + instructions();
+
+  // Long level names step down a size, and on the front may wrap to two lines, until they fit the header.
   const fit = () => {
-    for (const h of document.querySelectorAll('.hero h1, .back-head h1')) {
-      const box = h.closest('.hero-title') || h;
-      for (const size of h.closest('.hero') ? [40, 32, 24] : [32, 24]) {
-        if (h.scrollWidth <= h.clientWidth + 1 && box.scrollHeight <= box.clientHeight + 1) break;
-        h.style.fontSize = size + 'px';
+    const fits = h => { const box = h.closest('.hero-title') || h; return h.scrollWidth <= h.clientWidth + 1 && box.scrollHeight <= box.clientHeight + 1; };
+    for (const h of document.querySelectorAll('.hero h1')) {
+      for (const [size, wrap] of [[48, 'nowrap'], [40, 'nowrap'], [32, 'normal'], [24, 'normal']]) {
+        Object.assign(h.style, { fontSize: size + 'px', whiteSpace: wrap });
+        if (fits(h)) break;
       }
+    }
+    for (const h of document.querySelectorAll('.back-head h1')) {
+      for (const size of [32, 24]) { h.style.fontSize = size + 'px'; if (fits(h)) break; }
     }
     document.body.dataset.fitted = 'yes';
   };
-  document.fonts.ready.then(fit);
+  // Wait for fonts and images (icons change how much room the title has).
+  Promise.all([document.fonts.ready, new Promise(r => (document.readyState === 'complete' ? r() : window.addEventListener('load', r)))]).then(fit);
 })();

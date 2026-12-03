@@ -1,4 +1,5 @@
-// Builds villager-escape-printable.pdf from print.html: two pages per level (board, then rules and notebook).
+// Builds villager-escape-printable.pdf from print.html: two pages per level (board, then Dijkstra's notebook),
+// then one page of instructions.
 // Each board is rendered to a ~290 dpi image first, so the pixel-art textures stay crisp in any PDF viewer
 // (viewers smooth small images when they scale them up).
 //
@@ -21,12 +22,13 @@ const URL = 'http://localhost:8765/print.html';
   const spills = await page.evaluate(() => [...document.querySelectorAll('.sheet')].flatMap((sh, i) => {
     const bad = [], box = sh.getBoundingClientRect();
     const ans = sh.querySelector('.answers');
-    for (const el of sh.querySelectorAll(':scope > *, .notebook')) {
+    for (const el of sh.querySelectorAll(':scope > *, .notebook, .howto-cols > div')) {
       const r = el.getBoundingClientRect();
+      if (el.scrollHeight > el.clientHeight + 1 && el.parentElement.classList.contains('howto-cols')) bad.push(`page ${i + 1}: a column overflows`);
       if (r.right > box.right - 20 || r.bottom > box.bottom - 20) bad.push(`page ${i + 1}: ${el.className || el.tagName} runs past the margin`);
       if (ans && el !== ans && !el.contains(ans) && r.bottom > ans.getBoundingClientRect().top + 1) bad.push(`page ${i + 1}: ${el.className || el.tagName} runs into the answer key`);
     }
-    for (const h of sh.querySelectorAll('h1')) if (h.scrollWidth > h.clientWidth + 1) bad.push(`page ${i + 1}: title too long`);
+    for (const h of sh.querySelectorAll('h1')) if (h.scrollWidth > h.clientWidth + 1 || h.scrollHeight > h.clientHeight + 1) bad.push(`page ${i + 1}: title too long`);
     for (const h of sh.querySelectorAll('.hero-title')) if (h.scrollHeight > h.clientHeight + 1) bad.push(`page ${i + 1}: title block too tall`);
     return bad;
   }));

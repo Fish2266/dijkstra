@@ -8,9 +8,9 @@ Sprites and the font are built from a custom Minecraft-style resource pack.
 
 ## Print it
 
-[`villager-escape-printable.pdf`](villager-escape-printable.pdf) is the board game version: 40 pages, US Letter landscape, one double-sided sheet per level. Print double-sided, flipping on the **short edge**, so each board has its own notes on the back.
+[`villager-escape-printable.pdf`](villager-escape-printable.pdf) is the board game version: 41 pages, US Letter landscape, one double-sided sheet per level, then a one-page how-to-play sheet. Print the level sheets double-sided, flipping on the **short edge**, so each board has its own notebook on the back, and the last page on its own.
 
-- **Front:** an inventory-style header (level, starting hearts, and how many hearts lost earns each star), and the board filling the rest of the page, with a blank signpost on every spot, START marked, and the zombie lurking in a corner. 3 stars is the best possible score, found by searching every walk (on lava levels it can beat re-planning move by move). To fill the page, the sheet pulls spots together sideways and spreads them apart vertically, re-laying out the labels.
+- **Front:** an inventory-style header (level number, name, starting hearts, and the hearts lost for 3, 2 and 1 stars), and the board filling the rest of the page, with a blank signpost on every spot, START marked, and the zombie lurking in a corner. 3 stars is the best possible score, found by searching every walk (on lava levels it can beat re-planning move by move). To fill the page, the sheet pulls spots together sideways and spreads them apart vertically, re-laying out the labels.
 - **Back:** planning with Dijkstra: the five steps, then a notebook with big cells for dry-erase markers on a laminated sheet (two side-by-side tables on bigger levels), and an upside-down answer key (torch order, the cheapest route, and the best walk where it differs).
 
 Pieces aren't printed. Play uses a villager, a zombie, heart tokens, a torch for every spot, and lava tokens on lava levels.
