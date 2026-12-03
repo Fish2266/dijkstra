@@ -164,7 +164,7 @@ SPOT_BLOCKS = ['spruce_planks', 'spruce_log', 'packed_ice', 'blue_ice', 'ice', '
                'acacia_log', 'target_side', 'cobblestone', 'prismarine_bricks', 'dark_prismarine', 'sea_lantern',
                'tube_coral_block', 'brain_coral_block', 'bubble_coral_block', 'fire_coral_block', 'horn_coral_block',
                'sponge', 'wet_sponge', 'dried_kelp_side', 'shroomlight', 'dirt', 'mycelium_top', 'beehive_front',
-               'deepslate_tiles', 'sculk_catalyst_top', 'sculk_shrieker_top', 'reinforced_deepslate_top',
+               'deepslate_tiles', 'sculk_catalyst_top', 'reinforced_deepslate_top',
                'cobbled_deepslate', 'chiseled_stone_bricks', 'lodestone_top', 'amethyst_block', 'end_portal_frame_top',
                'crimson_stem', 'nether_wart_block', 'crimson_nylium', 'nether_bricks', 'red_nether_bricks',
                'gilded_blackstone', 'blackstone', 'magma', 'glowstone', 'respawn_anchor_side0', 'crying_obsidian',
@@ -281,6 +281,16 @@ def is_dark(im):
     return dark >= 0.4 * len(edge)
 
 
+def shrieker_top_view():
+    """The sculk shrieker seen from above, as the whole model shows it: its sculk base, the inner plate set
+    1px in from the edge, and the bone corners on top. (Its top texture alone is just the corners.)"""
+    out = first_frame(load('block/sculk_shrieker_bottom.png')).copy()
+    inner = first_frame(load('block/sculk_shrieker_inner_top.png'))
+    out.alpha_composite(crop(inner, 1, 1, 14, 14), (1, 1))
+    out.alpha_composite(first_frame(load('block/sculk_shrieker_top.png')))
+    return out
+
+
 def themed():
     for name in GROUNDS:
         save(first_frame(load(f'block/{name}.png')), 'ground_' + name.replace('_top', '') + '.png')
@@ -289,6 +299,7 @@ def themed():
     for name in SPOT_BLOCKS:
         out = name.replace('_top', '').replace('_side0', '').replace('_side', '').replace('_front', '')
         save(first_frame(load(f'block/{name}.png')), out + '.png', 2)
+    save(shrieker_top_view(), 'sculk_shrieker.png', 2)
     for name, build in FACES.items():
         save(framed(build()), name + '.png')
     for name in ITEMS:
