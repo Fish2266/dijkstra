@@ -77,20 +77,45 @@ def zombie_front(skin):
 
 
 def house():
-    """A small house: cobblestone roof, oak plank walls, log corners, door and windows."""
+    """A small house, 96x96: oak plank walls between log corners, a door and two windows, under a stepped
+    cobblestone roof that overhangs the walls by half a block, and a brick chimney.
+    Every texture is tiled on one 16px grid, so block seams line up across the whole house."""
     cobble, planks, log = load('block/cobblestone.png'), load('block/oak_planks.png'), load('block/oak_log.png')
-    h = Image.new('RGBA', (80, 80))
-    for row, width in enumerate([1, 3, 5]):
-        for c in range(width):
-            h.alpha_composite(cobble, ((5 - width) * 8 + c * 16, row * 16))
-    for c in range(5):
-        for row in (3, 4):
-            h.alpha_composite(log if c in (0, 4) else planks, (c * 16, row * 16))
-    h.alpha_composite(load('block/oak_door_top.png'), (32, 48))
-    h.alpha_composite(load('block/oak_door_bottom.png'), (32, 64))
+    h = Image.new('RGBA', (96, 96))
+
+    def tile(tex, x0, y0, x1, y1):
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                h.putpixel((x, y), tex.getpixel((x % 16, y % 16)))
+
+    def shade(x0, y0, x1, y1, f):
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                r, g, b, a = h.getpixel((x, y))
+                h.putpixel((x, y), (int(r * f), int(g * f), int(b * f), a))
+
+    # Chimney first, so the roof covers its foot.
+    tile(load('block/bricks.png'), 64, 6, 76, 30)
+    shade(64, 6, 76, 8, 0.7)
+    # Walls: three blocks tall (y 48-96), logs at the corners.
+    tile(planks, 8, 48, 88, 96)
+    tile(log, 8, 48, 24, 96)
+    tile(log, 72, 48, 88, 96)
+    # Windows: a dark room behind the glass.
     glass = load('block/glass.png')
-    h.alpha_composite(glass, (16, 48))
-    h.alpha_composite(glass, (48, 48))
+    for x in (24, 56):
+        h.paste((38, 44, 56, 255), (x + 1, 65, x + 15, 79))
+        h.alpha_composite(glass, (x, 64))
+    # Door, two blocks tall.
+    h.alpha_composite(load('block/oak_door_top.png'), (40, 64))
+    h.alpha_composite(load('block/oak_door_bottom.png'), (40, 80))
+    # Roof: 6px steps, from 96 wide at the eaves to 16 wide at the ridge.
+    for i, width in enumerate([96, 80, 64, 48, 32, 16]):
+        x0, y0 = (96 - width) // 2, 42 - i * 6
+        tile(cobble, x0, y0, x0 + width, y0 + 6)
+        shade(x0, y0 + 4, x0 + width, y0 + 6, 0.72)        # each step's lip
+        shade(x0, y0, x0 + 2, y0 + 4, 0.85)                # the step's left end
+    shade(8, 48, 88, 51, 0.6)                              # shadow under the eaves
     return h
 
 
