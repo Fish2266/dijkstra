@@ -1,0 +1,79 @@
+/* Printable levels: US Letter, landscape. Headings use the pack's pixel font; body text uses a plain sans
+   so small print stays easy to read on paper. */
+@font-face { font-family: 'Pack Font'; src: url(assets/fonts/pack-regular.woff2) format('woff2'); font-weight: 400; }
+@font-face { font-family: 'Pack Font'; src: url(assets/fonts/pack-bold.woff2) format('woff2'); font-weight: 700; }
+@page { size: 11in 8.5in; margin: 0; }
+:root {
+  --ink: #1f1f1f;
+  --soft: #555;
+  --line: #9a9a9a;
+  --loss: #b3261e;
+  --gain: #237a2e;
+  --pixel: 'Pack Font', 'Courier New', monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #fff; color: var(--ink); }
+body { font: 10pt/1.35 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+img, svg image { image-rendering: pixelated; }
+
+.sheet {
+  width: 11in; height: 8.5in; padding: 0.25in; overflow: hidden;
+  display: flex; flex-direction: column; gap: 0.1in;
+  break-after: page; page-break-after: always;
+}
+@media screen {
+  body { background: #777; }
+  .sheet { background: #fff; margin: 0.3in auto; box-shadow: 0 2px 12px rgba(0, 0, 0, .4); }
+}
+
+.sheet-head { flex: none; height: 0.62in; display: flex; align-items: center; justify-content: space-between; gap: 0.3in; }
+.lvl { font: 700 16px var(--pixel); color: var(--soft); text-transform: uppercase; }
+h1 { font: 700 32px/1 var(--pixel); margin: 2px 0 0; white-space: nowrap; }
+h3 { font: 700 16px var(--pixel); margin: 0 0 2px; }
+.loss { color: var(--loss); } .gain { color: var(--gain); }
+
+/* Front: the board fills the page below the header (print.js sizes it) */
+.head-right { display: flex; align-items: center; gap: 0.3in; font: 16px var(--pixel); }
+.hearts-start { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.hearts-start img { width: 20px; height: 20px; }
+.stars { display: flex; gap: 0.18in; }
+.star { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.star-row { display: flex; gap: 3px; }
+.star-cap { font: 9pt 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif; color: var(--soft); white-space: nowrap; }
+.star-box { width: 22px; height: 22px; background: var(--ink); clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); position: relative; }
+.star-box::after { content: ""; position: absolute; inset: 2px; background: #fff; clip-path: inherit; }
+.board-wrap { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: flex-start; }
+.board, .board-img { display: block; outline: 3px solid #000; outline-offset: -1px; }
+
+/* Board text: same as the game's */
+.node-label { font: 16px var(--pixel); fill: #fff; paint-order: stroke; stroke: #1b1b1b; stroke-width: 4px; stroke-linejoin: round; }
+.badge-text { font: 700 16px var(--pixel); paint-order: stroke; stroke: #1b1b1b; stroke-width: 3.5px; }
+.badge-text.loss { fill: #ff8a80; } .badge-text.gain { fill: #9cff8f; } .badge-text.zero { fill: #fff; }
+.stack-count { font: 700 16px var(--pixel); fill: #fff; paint-order: stroke; stroke: #3f3f3f; stroke-width: 3px; }
+.start-text { font: 700 16px var(--pixel); fill: #d9ffbf; }
+
+/* Back: Dijkstra's steps beside the notebook, answers upside down at the bottom */
+.cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 3.4in 1fr; gap: 0.3in; font-size: 11pt; }
+.cols > div { min-height: 0; }
+.steps { margin: 0 0 12px; padding-left: 20px; }
+.steps li { margin-bottom: 8px; }
+.notes { margin: 0; padding: 8px 10px 8px 24px; background: #f2f2f2; border-left: 3px solid var(--ink); font-size: 10pt; }
+.notes li { margin-bottom: 4px; }
+.notebook { width: 100%; border-collapse: collapse; font-size: 10.5pt; }
+.notebook th { text-align: left; font-weight: 700; border-bottom: 2px solid var(--ink); padding: 2px 6px; }
+.notebook th i { font-weight: 400; color: var(--soft); }
+.notebook td { border-bottom: 1px solid var(--line); padding: 0 6px; height: 0.36in; }
+.notebook td:first-child { white-space: nowrap; width: 1%; }
+.notebook td + td { border-left: 1px solid var(--line); }
+.notebook td:nth-child(2) { width: 50%; }
+.notebook td img { width: 18px; height: 18px; vertical-align: -4px; margin-right: 6px; }
+.notebook td i { color: var(--soft); }
+.answers { flex: none; transform: rotate(180deg); border-top: 1px dashed var(--line); padding-top: 4px; font-size: 8pt; color: var(--soft); }
+.answers p { margin: 0 0 2px; }
+.answers h3 { color: var(--soft); }
+
+/* Set by print.js on backs that would overflow */
+.back.tight .notebook td { height: 0.3in; }
+.back.tight .cols { font-size: 10pt; }
+.back.tighter .notebook td { height: 0.26in; }
+.back.tighter .notebook { font-size: 9.5pt; }

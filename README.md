@@ -6,6 +6,23 @@ Sprites and the font are built from a custom Minecraft-style resource pack.
 
 **Play it:** https://fish2266.github.io/dijkstra/
 
+## Print it
+
+[`villager-escape-printable.pdf`](villager-escape-printable.pdf) is the board game version: 40 pages, US Letter landscape, one double-sided sheet per level. Print double-sided, flipping on the **short edge**, so each board has its own notes on the back.
+
+- **Front:** the board as big as the page allows, with a blank signpost on every spot to write on, START marked, the starting hearts, and how many hearts you can lose for each star.
+- **Back:** planning with Dijkstra: the steps, a notebook table for that level's spots, and an upside-down answer key (torch order, the cheapest route, and on lava levels the 3-star walk).
+
+Pieces aren't printed. Play uses a villager, a zombie, heart tokens, a torch for every spot, and lava tokens on lava levels.
+
+To rebuild it after changing levels, serve the folder on port 8765, then:
+
+```bash
+node tools/make_pdf.js
+```
+
+The script reports any sheet whose text still overflows and exits with an error. You can also open `print.html` in a browser and print it directly.
+
 ## Run it locally
 
 It's a static site with no build step. Serve the folder and open it:
@@ -85,6 +102,8 @@ Each level has its own ground, trails and theme (snow, desert, swamp, ocean, dee
 - `tools/check_levels.js`: checks every level's rules and layout
 - `tools/gen_levels.js`: searches for hard levels
 - `tools/sim.js`: plays zombie levels as a re-planning player and as one who never re-plans
+- `print.html`, `print.css`, `print.js`: the printable version, one double-sided sheet per level
+- `tools/make_pdf.js`: builds `villager-escape-printable.pdf` from `print.html`
 - `tools/playtest.js`: plays every level in a headless browser and saves screenshots (needs Playwright)
 
 ## Checking your work

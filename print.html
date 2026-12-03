@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Villager Escape: Printable Levels</title>
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="preload" href="assets/fonts/pack-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="print.css">
+</head>
+<body>
+<!-- Two pages per level: the board (front) and Dijkstra's notebook with the rules (back).
+     Print double-sided, landscape, flipping on the short edge. tools/make_pdf.js turns this into a PDF. -->
+<main id="sheets"></main>
+<script src="levels.js"></script>
+<script src="graph.js"></script>
+<script src="print.js"></script>
+</body>
+</html>

@@ -189,6 +189,8 @@ h1 { font-family: var(--f-display); font-weight: 700; font-size: 40px; margin: 0
 
 .foot { color: #9aa0ad; font-size: 16px; max-width: 75ch; }
 .foot p { margin: 0; }
+.foot .print-link { margin-top: 8px; }
+.foot a { color: var(--gold); }
 .foot strong { color: var(--paper); }
 
 /* Modal */

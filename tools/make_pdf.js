@@ -1,0 +1,52 @@
+// Builds villager-escape-printable.pdf from print.html: two pages per level (board, then rules and notebook).
+// Each board is rendered to a ~290 dpi image first, so the pixel-art textures stay crisp in any PDF viewer
+// (viewers smooth small images when they scale them up).
+//
+// With the site served on port 8765 (python3 -m http.server 8765):
+//   node tools/make_pdf.js [out.pdf]
+const path = require('path');
+const { chromium } = require('playwright');
+
+const OUT = path.resolve(process.argv[2] || 'villager-escape-printable.pdf');
+const URL = 'http://localhost:8765/print.html';
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1056, height: 816 }, deviceScaleFactor: 3 }); // one page wide, so the PDF isn't shrunk to fit
+  page.on('console', m => { if (m.type() === 'warning' || m.type() === 'error') { console.error(m.text()); process.exitCode = 1; } });
+  await page.goto(URL, { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => document.body.dataset.fitted === 'yes');
+  // Nothing may spill out of its column or into the answer key.
+  const spills = await page.evaluate(() => [...document.querySelectorAll('.sheet')].flatMap((sh, i) => {
+    const bad = [];
+    const ans = sh.querySelector('.answers');
+    for (const col of sh.querySelectorAll('.cols > div')) {
+      const last = col.lastElementChild.getBoundingClientRect();
+      if (col.scrollHeight > col.clientHeight + 1 || (ans && last.bottom > ans.getBoundingClientRect().top)) bad.push(`page ${i + 1}: ${col.className} overflows`);
+    }
+    if (sh.scrollHeight > sh.clientHeight + 1) bad.push(`page ${i + 1}: sheet overflows`);
+    // Anything past the right edge makes Chrome shrink every page of the PDF to fit it.
+    for (const el of sh.querySelectorAll(':scope > *, .sheet-head *')) {
+      if (el.getBoundingClientRect().right > sh.getBoundingClientRect().right - 20) bad.push(`page ${i + 1}: ${el.className || el.tagName} runs past the margin`);
+    }
+    return bad;
+  }));
+  if (spills.length) { console.error(spills.join('\n')); process.exitCode = 1; }
+  const boards = await page.$$('svg.board');
+  for (const [i, svg] of boards.entries()) {
+    const jpg = await svg.screenshot({ type: 'jpeg', quality: 82 });
+    await svg.evaluate((el, src) => {
+      const img = new Image();
+      img.className = 'board-img';
+      img.alt = el.getAttribute('aria-label');
+      img.style.cssText = el.getAttribute('style');
+      img.src = src;
+      el.replaceWith(img);
+    }, 'data:image/jpeg;base64,' + jpg.toString('base64'));
+    process.stdout.write(`\rboards ${i + 1}/${boards.length}`);
+  }
+  await page.evaluate(() => Promise.all([...document.images].map(im => im.decode().catch(() => {}))));
+  await page.pdf({ path: OUT, width: '11in', height: '8.5in', printBackground: true, preferCSSPageSize: true });
+  await browser.close();
+  console.log(`\nwrote ${OUT}`);
+})();

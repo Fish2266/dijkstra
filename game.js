@@ -6,29 +6,6 @@
   const MOVE_MS = 850;
   const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const LESSONS = {
-    'meadow': 'You just solved a shortest-path problem by hand. Each spot is a node, each trail is an edge, and its heart cost is the edge\'s weight.',
-    'lava-fields': 'Taking the cheapest next trail every time is a greedy strategy, and it can lose. Dijkstra never commits to a spot until it knows the cheapest total cost to reach it.',
-    'torch-trail': 'That is Dijkstra\'s algorithm: light the cheapest unlit spot, update its neighbors\' signposts, repeat. A lit torch is final because every other way to reach that spot already costs at least as much, and no trail can make a route cheaper.',
-    'zombie-night': 'When edge weights change, old answers go stale. Navigation apps re-run shortest-path searches every time traffic changes, just like you re-planned around the lava.',
-    'cursed-orchard': 'Dijkstra assumes no edge has a negative weight. With one, a spot that already has a torch can get cheaper later, so Dijkstra\'s answer can be wrong. Bellman-Ford handles negative weights, at the price of more work.',
-    'labyrinth': 'On a big map, guessing and greedy walking both fail. Dijkstra visits each spot once, cheapest first, so it stays fast even on maps with thousands of spots.',
-    'deep-mine': 'Every time a signpost dropped, Dijkstra relaxed an edge: it found a cheaper way to a spot it had already seen. Only a lit torch is final, because nothing unlit can lead back to it more cheaply.',
-    'blood-moon': 'When weights change after every move, a plan is only good for one step. Re-running the search from where you stand is how navigation apps handle traffic that keeps changing.',
-    'nether-rails': 'With several negative edges, Dijkstra can be confidently wrong. Bellman-Ford relaxes every edge over and over until nothing improves. That handles negative weights, as long as no loop keeps giving hearts back forever.',
-    'frozen-peaks': 'Cheap first steps and short routes both failed here. A signpost number is final only when it is the smallest unlit number left, however far that spot is from the start.',
-    'desert-temple': 'Planning by hand on a big map is slow but certain. A computer runs the same steps millions of times a second, which is how map apps plan routes across whole countries.',
-    'mangrove-swamp': 'Re-planning beat sticking to a plan. When the map keeps changing, the right move is to run the search again from where you stand.',
-    'badlands-rails': 'Each time a rail gave hearts back to a spot that already had a torch, Dijkstra missed a cheaper route. More negative edges means more ways for it to be wrong.',
-    'ocean-monument': 'Long routes with many trails are where Dijkstra shines. It never guesses: it always extends the cheapest known route by one more trail.',
-    'mushroom-fields': 'With lava after every step, the cheapest route changed almost every move. A fresh search each turn is the only way to keep up.',
-    'ancient-city': 'With almost no hearts to spare, only the true shortest path gets you out. Dijkstra guarantees that path whenever no trail gives hearts back.',
-    'crimson-forest': 'Several negative rails, and Dijkstra still answered with full confidence. For graphs with negative edges, Bellman-Ford keeps relaxing every edge until nothing improves.',
-    'warped-forest': 'Re-planning every step with one heart to spare is how robots and game characters move through worlds that change around them.',
-    'the-end': 'Negative edges and a changing map together: Dijkstra\'s first answer was wrong, and every change made your plan older. The best route needs the right algorithm and fresh information.',
-    'final-escape': 'You used everything: planning before moving, re-planning as the map changed, and knowing when Dijkstra can\'t be trusted. That is the whole story of shortest paths.',
-  };
-
   let S = null;
   let chat = [];
   let progress = loadProgress();
