@@ -32,17 +32,43 @@ h1 { font: 700 32px/1 var(--pixel); margin: 2px 0 0; white-space: nowrap; }
 h3 { font: 700 16px var(--pixel); margin: 0 0 2px; }
 .loss { color: var(--loss); } .gain { color: var(--gain); }
 
-/* Front: the board fills the page below the header (print.js sizes it) */
-.head-right { display: flex; align-items: center; gap: 0.3in; font: 16px var(--pixel); }
-.hearts-start { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.hearts-start img { width: 20px; height: 20px; }
-.stars { display: flex; gap: 0.18in; }
-.star { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.star-row { display: flex; gap: 3px; }
-.star-cap { font: 9pt 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif; color: var(--soft); white-space: nowrap; }
-.star-box { width: 22px; height: 22px; background: var(--ink); clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); position: relative; }
-.star-box::after { content: ""; position: absolute; inset: 2px; background: #fff; clip-path: inherit; }
-.board-wrap { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: flex-start; }
+/* Front: a Minecraft inventory panel for the header, and the board filling the rest of the page */
+.hero {
+  flex: none; height: 1in; display: flex; align-items: stretch; gap: 0.14in; padding: 0.08in 0.12in;
+  background: #c6c6c6; border: 2px solid #000;
+  box-shadow: inset 3px 3px 0 #fff, inset -3px -3px 0 #555;
+}
+.slot { background: #8b8b8b; box-shadow: inset 3px 3px 0 #373737, inset -3px -3px 0 #fff; }
+.lvl-badge {
+  flex: none; width: 0.84in; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: #2b2b2b; box-shadow: inset 3px 3px 0 #000, inset -3px -3px 0 #6b6b6b; color: #f6c544;
+}
+.lvl-word { font: 700 16px/1 var(--pixel); color: #cfcfcf; text-transform: uppercase; }
+.lvl-num { font: 700 40px/1 var(--pixel); text-shadow: 3px 3px 0 #5a3d00; margin-top: 4px; }
+.hero-title { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.kicker { font: 700 16px/1 var(--pixel); color: #555; }
+.hero h1 { font: 700 40px/1.15 var(--pixel); margin: 0; color: #1e1e1e; text-shadow: 2px 2px 0 #fff; white-space: nowrap; overflow: hidden; }
+.chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 8pt; color: #333; }
+.chips li { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.chips img { height: 14px; width: auto; }
+.hearts-slot {
+  flex: none; width: 1.1in; display: grid; grid-template-columns: auto auto; justify-content: center; align-content: center;
+  align-items: center; column-gap: 6px; background: #8b8b8b; box-shadow: inset 3px 3px 0 #373737, inset -3px -3px 0 #fff;
+}
+.hearts-slot img { width: 22px; height: 22px; }
+.hearts-num { font: 700 40px/1 var(--pixel); color: #fff; text-shadow: 3px 3px 0 #3f3f3f; }
+.hearts-cap { grid-column: 1 / -1; text-align: center; font-size: 8pt; color: #fff; margin-top: 3px; }
+.star-slots { flex: none; display: flex; gap: 6px; }
+.star-slot {
+  width: 1.12in; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 0 6px;
+  background: #8b8b8b; box-shadow: inset 3px 3px 0 #373737, inset -3px -3px 0 #fff;
+}
+.slot-stars { display: flex; gap: 2px; }
+.slot-stars img { width: 22px; height: 22px; }
+.slot-cap { font-size: 8.5pt; line-height: 1.15; font-weight: 700; color: #fff; text-align: center; text-shadow: 1px 1px 0 #3f3f3f; }
+.star-slot.off { opacity: .55; }
+.star-slot.off .slot-stars img { filter: grayscale(1); }
+.board-wrap { flex: none; display: flex; justify-content: center; }
 .board, .board-img { display: block; outline: 3px solid #000; outline-offset: -1px; }
 
 /* Board text: same as the game's */
@@ -52,28 +78,25 @@ h3 { font: 700 16px var(--pixel); margin: 0 0 2px; }
 .stack-count { font: 700 16px var(--pixel); fill: #fff; paint-order: stroke; stroke: #3f3f3f; stroke-width: 3px; }
 .start-text { font: 700 16px var(--pixel); fill: #d9ffbf; }
 
-/* Back: Dijkstra's steps beside the notebook, answers upside down at the bottom */
-.cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 3.4in 1fr; gap: 0.3in; font-size: 11pt; }
-.cols > div { min-height: 0; }
-.steps { margin: 0 0 12px; padding-left: 20px; }
-.steps li { margin-bottom: 8px; }
-.notes { margin: 0; padding: 8px 10px 8px 24px; background: #f2f2f2; border-left: 3px solid var(--ink); font-size: 10pt; }
-.notes li { margin-bottom: 4px; }
-.notebook { width: 100%; border-collapse: collapse; font-size: 10.5pt; }
-.notebook th { text-align: left; font-weight: 700; border-bottom: 2px solid var(--ink); padding: 2px 6px; }
-.notebook th i { font-weight: 400; color: var(--soft); }
-.notebook td { border-bottom: 1px solid var(--line); padding: 0 6px; height: 0.36in; }
-.notebook td:first-child { white-space: nowrap; width: 1%; }
-.notebook td + td { border-left: 1px solid var(--line); }
-.notebook td:nth-child(2) { width: 50%; }
-.notebook td img { width: 18px; height: 18px; vertical-align: -4px; margin-right: 6px; }
-.notebook td i { color: var(--soft); }
+/* Back: Dijkstra's steps in a strip, then the notebook as big as the page allows (for dry-erase markers),
+   answers upside down at the bottom */
+.back-head h1 { font: 700 32px/1.15 var(--pixel); margin: 0; white-space: nowrap; overflow: hidden; }
+.back-head .lvl { font-size: inherit; color: var(--soft); margin-right: 8px; }
+.steps { flex: none; list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; font-size: 10pt; line-height: 1.25; }
+.steps li { counter-increment: step; position: relative; padding: 6px 8px 6px 34px; background: #eee; border: 2px solid var(--ink); }
+.steps li::before { content: counter(step); position: absolute; left: 6px; top: 5px; width: 20px; height: 20px; background: var(--ink); color: #fff; font: 700 16px/20px var(--pixel); text-align: center; }
+.notes { flex: none; margin: 0; font-size: 9.5pt; color: var(--soft); }
+.tables { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr; gap: 0.25in; }
+.tables.two { grid-template-columns: 1fr 1fr; }
+.notebook { width: 100%; height: 100%; border-collapse: collapse; border: 3px solid var(--ink); font-size: 12pt; }
+.notebook th { text-align: left; font: 700 16px var(--pixel); background: var(--ink); color: #fff; padding: 4px 8px; height: 0.3in; }
+.notebook td { border: 2px solid var(--ink); padding: 0 8px; }
+.notebook td:first-child { width: 1%; white-space: nowrap; background: #f4f4f4; }
+.notebook td:first-child span { display: inline-flex; flex-direction: column; vertical-align: middle; line-height: 1.1; }
+.notebook td:first-child i { font-size: 8.5pt; color: var(--soft); }
+.notebook td img { width: 24px; height: 24px; vertical-align: middle; margin-right: 8px; }
+.notebook td:nth-child(2) { width: 38%; }
+.notebook td:nth-child(3) { width: 30%; }
 .answers { flex: none; transform: rotate(180deg); border-top: 1px dashed var(--line); padding-top: 4px; font-size: 8pt; color: var(--soft); }
 .answers p { margin: 0 0 2px; }
 .answers h3 { color: var(--soft); }
-
-/* Set by print.js on backs that would overflow */
-.back.tight .notebook td { height: 0.3in; }
-.back.tight .cols { font-size: 10pt; }
-.back.tighter .notebook td { height: 0.26in; }
-.back.tighter .notebook { font-size: 9.5pt; }

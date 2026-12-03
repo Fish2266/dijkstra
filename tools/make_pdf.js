@@ -16,19 +16,18 @@ const URL = 'http://localhost:8765/print.html';
   page.on('console', m => { if (m.type() === 'warning' || m.type() === 'error') { console.error(m.text()); process.exitCode = 1; } });
   await page.goto(URL, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => document.body.dataset.fitted === 'yes');
-  // Nothing may spill out of its column or into the answer key.
+  // Nothing may overlap the answer key, spill off its sheet, or run past the right margin
+  // (anything past the right edge makes Chrome shrink every page of the PDF to fit it).
   const spills = await page.evaluate(() => [...document.querySelectorAll('.sheet')].flatMap((sh, i) => {
-    const bad = [];
+    const bad = [], box = sh.getBoundingClientRect();
     const ans = sh.querySelector('.answers');
-    for (const col of sh.querySelectorAll('.cols > div')) {
-      const last = col.lastElementChild.getBoundingClientRect();
-      if (col.scrollHeight > col.clientHeight + 1 || (ans && last.bottom > ans.getBoundingClientRect().top)) bad.push(`page ${i + 1}: ${col.className} overflows`);
+    for (const el of sh.querySelectorAll(':scope > *, .notebook')) {
+      const r = el.getBoundingClientRect();
+      if (r.right > box.right - 20 || r.bottom > box.bottom - 20) bad.push(`page ${i + 1}: ${el.className || el.tagName} runs past the margin`);
+      if (ans && el !== ans && !el.contains(ans) && r.bottom > ans.getBoundingClientRect().top + 1) bad.push(`page ${i + 1}: ${el.className || el.tagName} runs into the answer key`);
     }
-    if (sh.scrollHeight > sh.clientHeight + 1) bad.push(`page ${i + 1}: sheet overflows`);
-    // Anything past the right edge makes Chrome shrink every page of the PDF to fit it.
-    for (const el of sh.querySelectorAll(':scope > *, .sheet-head *')) {
-      if (el.getBoundingClientRect().right > sh.getBoundingClientRect().right - 20) bad.push(`page ${i + 1}: ${el.className || el.tagName} runs past the margin`);
-    }
+    for (const h of sh.querySelectorAll('h1')) if (h.scrollWidth > h.clientWidth + 1) bad.push(`page ${i + 1}: title too long`);
+    for (const h of sh.querySelectorAll('.hero-title')) if (h.scrollHeight > h.clientHeight + 1) bad.push(`page ${i + 1}: title block too tall`);
     return bad;
   }));
   if (spills.length) { console.error(spills.join('\n')); process.exitCode = 1; }

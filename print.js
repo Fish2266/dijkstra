@@ -57,8 +57,8 @@
       <pattern id="pTrail" width="32" height="32" patternUnits="userSpaceOnUse"><image href="${A(L.path ? `path_${L.path}.png` : 'dirt_path.png')}" width="32" height="32"/></pattern>
       <pattern id="pRail" width="32" height="32" patternUnits="userSpaceOnUse" patternTransform="rotate(90)"><image href="${A('gravel.png')}" width="32" height="32"/><image href="${A('rail.png')}" width="32" height="32"/></pattern>
     </defs>
-    <rect width="1000" height="600" fill="url(#pGround)"/>`;
-    if (L.tint) out += `<rect width="1000" height="600" fill="${L.tint}" opacity="${L.tintOpacity ?? 0.38}"/>`;
+    <rect x="-1000" y="-1000" width="3000" height="3000" fill="url(#pGround)"/>`;
+    if (L.tint) out += `<rect x="-1000" y="-1000" width="3000" height="3000" fill="${L.tint}" opacity="${L.tintOpacity ?? 0.38}"/>`;
     out += '<g opacity=".35">' + L.edges.map(e => along(e, g => `<rect x="-6" y="-18" width="${g.len + 12}" height="36" fill="#000"/>`)).join('') + '</g>';
     out += L.edges.map(e => along(e, g => `<rect x="0" y="-15" width="${g.len}" height="30" fill="url(#${e.rail ? 'pRail' : 'pTrail'})"/>`)).join('');
     for (const e of L.edges) {
@@ -106,8 +106,8 @@
     return `<svg class="board" viewBox="0 0 1000 600" role="img" aria-label="Board for ${esc(L.name)}">${out}</svg>`;
   }
 
-  // The part of the 1000 x 600 board a level actually uses (spots, names, signposts, trail labels), so the
-  // sheet can crop to it and print the level as big as the page allows.
+  // The part of the board a level actually uses (spots, names, signposts, trail labels), so the sheet can
+  // crop to it and print the level as big as the page allows.
   function contentBox(L) {
     const boxes = [];
     for (const n of L.nodes) {
@@ -119,54 +119,109 @@
       const W = Graph.labelWidth(L.edges[k].items);
       boxes.push([x - W / 2, y - 17, x + W / 2, y + 17]);
     });
-    const pad = 16;
+    const pad = 16, BW = L.boardW || 1000, BH = L.boardH || 600;
     const x0 = Math.max(0, Math.min(...boxes.map(b => b[0])) - pad), y0 = Math.max(0, Math.min(...boxes.map(b => b[1])) - pad);
-    const x1 = Math.min(1000, Math.max(...boxes.map(b => b[2])) + pad), y1 = Math.min(600, Math.max(...boxes.map(b => b[3])) + pad);
+    const x1 = Math.min(BW, Math.max(...boxes.map(b => b[2])) + pad), y1 = Math.min(BH, Math.max(...boxes.map(b => b[3])) + pad);
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
 
-  // A page is taller, for its width, than the game's board. So pull the spots closer together sideways until
-  // the level's shape matches the space on the page: the level then scales up to fill the page, and every
-  // sprite and label prints bigger. Labels are laid out again; if they would overlap, squeeze less.
-  function squeezeToFit(L0, aspect) {
+  const copy = L => JSON.parse(JSON.stringify(L));
+  const unpin = L => { for (const e of L.edges) delete e.t; return L; };   // pinned labels suit the old positions
+
+  // A page is taller, for its width, than the game's board. Two steps make a level fill it:
+  // 1) pull the spots closer together sideways, as far as the labels allow: the level then scales up, so
+  //    every sprite and label prints bigger;
+  // 2) spread the spots apart vertically on a taller board until the level's shape matches the page exactly.
+  // Labels are laid out again for the new positions; a step is skipped if anything would overlap.
+  function squeeze(L0, aspect) {
     const xs = L0.nodes.map(n => n.x), mid = (Math.min(...xs) + Math.max(...xs)) / 2;
-    const squeezed = sx => {
-      const L = JSON.parse(JSON.stringify(L0));
-      for (const n of L.nodes) n.x = Math.round(mid + (n.x - mid) * sx);
-      for (const e of L.edges) delete e.t;   // pinned label spots were chosen for the old positions
-      return L;
-    };
+    const at = sx => { const L = unpin(copy(L0)); for (const n of L.nodes) n.x = Math.round(mid + (n.x - mid) * sx); return L; };
     let lo = 0.5, hi = 1;
     for (let k = 0; k < 16; k++) {
-      const sx = (lo + hi) / 2, c = contentBox(squeezed(sx));
+      const sx = (lo + hi) / 2, c = contentBox(at(sx));
       if (c.w / c.h < aspect) lo = sx; else hi = sx;
     }
     for (let sx = hi; sx < 1; sx += 0.02) {
-      const L = squeezed(sx);
+      const L = at(sx);
       if (!Graph.layoutProblems(L).length) return L;
     }
     return L0;
   }
 
-  const PAGE_W = 11, PAGE_H = 8.5, MARGIN = 0.25, HEAD = 0.62, GAP = 0.1;   // inches
+  function stretch(L0, aspect) {
+    const c0 = contentBox(L0);
+    if (c0.w / c0.h <= aspect + 0.005) return L0;
+    const ys = L0.nodes.map(n => n.y), top = Math.min(...ys), span = Math.max(...ys) - top;
+    const at = sy => {
+      const L = unpin(copy(L0));
+      for (const n of L.nodes) n.y = Math.round(top + (n.y - top) * sy);
+      L.boardH = 600 + Math.ceil(span * (sy - 1));
+      return L;
+    };
+    let lo = 1, hi = 3;
+    for (let k = 0; k < 18; k++) {
+      const sy = (lo + hi) / 2, c = contentBox(at(sy));
+      if (c.w / c.h > aspect) lo = sy; else hi = sy;
+    }
+    const L = at(hi);
+    const problems = Graph.layoutProblems(L);
+    if (problems.length) { console.warn(`${L0.name}: can't stretch the board: ${problems[0]}`); return L0; }
+    return L;
+  }
+
+  // inches: page, margin, header, gap under the header
+  const PAGE_W = 11, PAGE_H = 8.5, MARGIN = 0.25, HEAD = 1.0, GAP = 0.12;
+
+  // Star thresholds, as exact numbers of hearts lost. Losing as many hearts as you started with means fainting.
+  function starRanges(target, hearts) {
+    const max = hearts - 1;
+    const range = (lo, hi) => (lo > hi ? null : [lo, hi]);
+    return [range(target, target), range(target + 1, Math.min(target + 2, max)), range(target + 3, max)];
+  }
+  function loseText(r) {
+    if (!r) return 'Not possible: you would faint';
+    const word = k => (k < 0 ? `gain ${-k}` : `lose ${k}`);
+    const [lo, hi] = r;
+    const unit = Math.abs(hi) === 1 ? 'heart' : 'hearts';
+    const cap = s => s[0].toUpperCase() + s.slice(1);
+    if (lo === hi) return `${cap(word(lo))} ${unit} exactly`;
+    if (lo < 0 && hi >= 0) return `Gain ${-lo} to lose ${hi} ${unit}`;
+    return `${cap(word(lo))}${hi === lo + 1 ? ' or ' : ' to '}${Math.abs(hi)} ${unit}`;
+  }
+
+  function features(L) {
+    const f = [];
+    if (L.sabotageEvery) f.push([A('lava.png'), L.sabotageEvery === 1 ? 'Lava after every move' : `Lava every ${L.sabotageEvery} moves`]);
+    if (L.edges.some(e => e.rail)) f.push([A('rail.png'), L.cursed ? 'Cursed rails give hearts back' : 'One-way rails']);
+    if (L.scoutRequired) f.push([A('torch_icon.png'), 'Plan with Dijkstra before you walk']);
+    if (!f.length) f.push([A('zombie.png'), 'The zombie follows one step behind']);
+    return f.map(([img, t]) => `<li><img src="${img}" alt="">${t}</li>`).join('');
+  }
 
   function front(L, i) {
     const hearts = L.hearts || DEFAULT_HEARTS;
     const target = threeStarWalk(L).lost;
     const W = PAGE_W - 2 * MARGIN, H = PAGE_H - 2 * MARGIN - HEAD - GAP;
-    const B = squeezeToFit(L, W / H);
+    const B = stretch(squeeze(L, W / H), W / H);
+    // Pad the crop to the page's exact shape, so the board fills the space edge to edge.
     const c = contentBox(B);
-    const scale = Math.min(W / c.w, H / c.h);
-    const svg = boardSVG(B).replace('viewBox="0 0 1000 600"', `viewBox="${c.x} ${c.y} ${c.w} ${c.h}" style="width:${(c.w * scale).toFixed(3)}in;height:${(c.h * scale).toFixed(3)}in"`);
-    const star = (n, text) => `<span class="star"><span class="star-row">${'<span class="star-box"></span>'.repeat(n)}</span><span class="star-cap">${text}</span></span>`;
-    const lose = k => `lose ${k} or fewer`;
+    if (c.w / c.h > W / H) { const h = c.w * H / W; c.y -= (h - c.h) / 2; c.h = h; } else { const w = c.h * W / H; c.x -= (w - c.w) / 2; c.w = w; }
+    const svg = boardSVG(B).replace('viewBox="0 0 1000 600"', `viewBox="${c.x.toFixed(1)} ${c.y.toFixed(1)} ${c.w.toFixed(1)} ${c.h.toFixed(1)}" style="width:${W}in;height:${H}in"`);
+    const ranges = starRanges(target, hearts);
+    const slot = (n, r) => `<div class="star-slot${r ? '' : ' off'}">
+        <div class="slot-stars">${`<img src="${A('nether_star.png')}" alt="">`.repeat(n)}</div>
+        <div class="slot-cap">${loseText(r)}</div>
+      </div>`;
     return `<section class="sheet front">
-      <header class="sheet-head">
-        <div class="title"><span class="lvl">Level ${i + 1}</span><h1>${esc(L.name)}</h1></div>
-        <div class="head-right">
-          <span class="hearts-start"><img src="${A('heart_full.png')}" alt="">${hearts} hearts</span>
-          <span class="stars">${star(3, lose(target))}${star(2, lose(target + 2))}${star(1, 'reach home')}</span>
+      <header class="hero">
+        <div class="lvl-badge"><span class="lvl-word">Level</span><span class="lvl-num">${i + 1}</span></div>
+        <div class="hero-title">
+          <div class="kicker">Villager Escape · ${i + 1} of ${LEVELS.length}</div>
+          <h1>${esc(L.name)}</h1>
+          <ul class="chips">${features(L)}</ul>
         </div>
+        <div class="hearts-slot"><img src="${A('heart_full.png')}" alt=""><span class="hearts-num">${hearts}</span><span class="hearts-cap">hearts to start</span></div>
+        <div class="star-slots">${slot(3, ranges[0])}${slot(2, ranges[1])}${slot(1, ranges[2])}</div>
       </header>
       <div class="board-wrap">${svg}</div>
     </section>`;
@@ -179,7 +234,14 @@
     const best = Graph.bestRoute(L, L.start, L.home);
     const name = id => L.nodes.find(n => n.id === id).name;
 
-    const rows = L.nodes.map(n => `<tr><td><img src="${A(n.home ? 'house.png' : n.block)}" alt="">${esc(n.name)}${n.id === L.start ? ' <i>(start)</i>' : ''}</td><td></td><td></td><td></td></tr>`).join('');
+    // The notebook, big enough to fill in with a dry-erase marker on a laminated sheet: spots split into two
+    // side-by-side tables on bigger levels, and the rows stretch to fill the page.
+    const half = L.nodes.length > 7 ? Math.ceil(L.nodes.length / 2) : L.nodes.length;
+    const table = nodes => `<table class="notebook">
+      <thead><tr><th>Spot</th><th>Signpost</th><th>Came from</th><th>Torch</th></tr></thead>
+      <tbody>${nodes.map(n => `<tr><td><img src="${A(n.home ? 'house.png' : n.block)}" alt=""><span>${esc(n.name)}${n.id === L.start ? '<i>start</i>' : ''}</span></td><td></td><td></td><td></td></tr>`).join('')}</tbody>
+    </table>`;
+    const tables = [L.nodes.slice(0, half), L.nodes.slice(half)].filter(t => t.length).map(table).join('');
 
     const torchOrder = plan.s.order.map((id, k) => `${k + 1}. ${esc(name(id))} ${plan.s.dist[id]}`).join(' · ');
     const routeTxt = r => r.map(id => esc(name(id))).join(' → ');
@@ -202,43 +264,31 @@
     if (L.sabotageEvery) notes.push(`When the zombie pours lava, that trail costs ${ITEMS.lava.cost} more: plan again from where the villager stands.`);
 
     return `<section class="sheet back">
-      <header class="sheet-head">
-        <div class="title"><span class="lvl">Level ${i + 1}</span><h1>${esc(L.name)}: plan with Dijkstra</h1></div>
+      <header class="back-head">
+        <h1><span class="lvl">Level ${i + 1}</span> ${esc(L.name)}: plan with Dijkstra</h1>
       </header>
-      <div class="cols">
-        <div class="col-rules">
-          <ol class="steps">
-            <li>Write <b>0</b> on START's signpost. Every other spot is <b>∞</b> (leave it blank).</li>
-            <li>Put a torch on the unlit spot with the <b>smallest number</b>. That number is now final.</li>
-            <li>For each trail out of that spot, add its number and the trail's cost (the number on the trail's label). If that beats the neighbor's signpost, cross the old number out, write the new one, and note where it came from.</li>
-            <li>Repeat until the house has a torch.</li>
-            <li>Follow "came from" back from the house to START. That's the cheapest route.</li>
-          </ol>
-          ${notes.length ? `<ul class="notes">${notes.map(n => `<li>${n}</li>`).join('')}</ul>` : ''}
-        </div>
-        <div class="col-plan">
-          <table class="notebook">
-            <thead><tr><th>Spot</th><th>Signpost <i>(cross out and rewrite)</i></th><th>Came from</th><th>Torch #</th></tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
-        </div>
-      </div>
+      <ol class="steps">
+        <li>Write <b>0</b> on START. Every other spot starts at <b>∞</b>.</li>
+        <li>Light the unlit spot with the <b>smallest</b> number. It's now final.</li>
+        <li>For each trail out of it: its number + the trail's cost. <b>Smaller</b> than the neighbor's? Cross out, rewrite, note where it came from.</li>
+        <li>Repeat until the house is lit.</li>
+        <li>Follow "came from" back from the house: the cheapest route.</li>
+      </ol>
+      ${notes.length ? `<p class="notes">${notes.join(' ')}</p>` : ''}
+      <div class="tables${half < L.nodes.length ? ' two' : ''}">${tables}</div>
       <div class="answers"><h3>Answer key</h3>${ans.join('')}</div>
     </section>`;
   }
 
   document.getElementById('sheets').innerHTML = LEVELS.map((L, i) => front(L, i) + back(L, i)).join('');
 
-  // Big levels have more rules and notebook rows: step the back's type and row height down until it fits.
-  const spills = sheet => [...sheet.querySelectorAll('.cols > div')].some(col =>
-    col.scrollHeight > col.clientHeight + 1 ||
-    col.lastElementChild.getBoundingClientRect().bottom > sheet.querySelector('.answers').getBoundingClientRect().top);
+  // Long level names step down a size until they fit the header (width, and height when the tags wrap).
   const fit = () => {
-    for (const sheet of document.querySelectorAll('.sheet.back')) {
-      sheet.classList.remove('tight', 'tighter');
-      for (const cls of ['tight', 'tighter']) {
-        if (!spills(sheet)) break;
-        sheet.classList.add(cls);
+    for (const h of document.querySelectorAll('.hero h1, .back-head h1')) {
+      const box = h.closest('.hero-title') || h;
+      for (const size of [32, 24]) {
+        if (h.scrollWidth <= h.clientWidth + 1 && box.scrollHeight <= box.clientHeight + 1) break;
+        h.style.fontSize = size + 'px';
       }
     }
     document.body.dataset.fitted = 'yes';

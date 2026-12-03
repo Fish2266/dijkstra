@@ -206,7 +206,8 @@
   }
 
   const overlap = (p, q) => p.x0 < q.x1 && q.x0 < p.x1 && p.y0 < q.y1 && q.y0 < p.y1;
-  const offBoard = b => b.x0 < 0 || b.x1 > 1000 || b.y0 < 0 || b.y1 > 600;
+  // A level can say its board is bigger than the game's 1000 x 600 (the printed sheets stretch levels to fill a page).
+  const offBoard = (b, level) => b.x0 < 0 || b.x1 > (level.boardW || 1000) || b.y0 < 0 || b.y1 > (level.boardH || 600);
 
   // Slide each trail's label along its trail to the first spot that is clear.
   // An edge with an explicit `t` keeps it. Returns one { x, y, t } per edge, in edge order.
@@ -224,7 +225,7 @@
         return { x, y, t, box: { name: `label ${e.a}-${e.b}`, x0: x - W / 2, x1: x + W / 2, y0: y - 17, y1: y + 17 } };
       };
       const tries = e.t != null ? [e.t] : T_CHOICES;
-      let pick = tries.map(at).find(c => !offBoard(c.box) && ![...fixed, ...placed].some(q => overlap(c.box, q)));
+      let pick = tries.map(at).find(c => !offBoard(c.box, level) && ![...fixed, ...placed].some(q => overlap(c.box, q)));
       if (!pick) pick = at(tries[0]);
       placed.push(pick.box);
       return { x: pick.x, y: pick.y, t: pick.t, box: pick.box };
@@ -237,11 +238,11 @@
     const labels = layoutLabels(level).map(l => l.box);
     const fixed = fixedBoxes(level);
     labels.forEach((p, i) => {
-      if (offBoard(p)) problems.push(`${p.name} is off the board`);
+      if (offBoard(p, level)) problems.push(`${p.name} is off the board`);
       labels.slice(i + 1).forEach(q => { if (overlap(p, q)) problems.push(`${p.name} overlaps ${q.name}`); });
       fixed.forEach(q => { if (overlap(p, q)) problems.push(`${p.name} overlaps ${q.name}`); });
     });
-    fixed.forEach(q => { if (offBoard(q)) problems.push(`${q.name} is off the board`); });
+    fixed.forEach(q => { if (offBoard(q, level)) problems.push(`${q.name} is off the board`); });
     for (const e of level.edges) {
       const a = level.nodes.find(n => n.id === e.a), b = level.nodes.find(n => n.id === e.b);
       const dx = b.x - a.x, dy = b.y - a.y;

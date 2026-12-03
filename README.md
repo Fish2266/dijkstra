@@ -10,8 +10,8 @@ Sprites and the font are built from a custom Minecraft-style resource pack.
 
 [`villager-escape-printable.pdf`](villager-escape-printable.pdf) is the board game version: 40 pages, US Letter landscape, one double-sided sheet per level. Print double-sided, flipping on the **short edge**, so each board has its own notes on the back.
 
-- **Front:** the board as big as the page allows, with a blank signpost on every spot to write on, START marked, the starting hearts, and how many hearts you can lose for each star.
-- **Back:** planning with Dijkstra: the steps, a notebook table for that level's spots, and an upside-down answer key (torch order, the cheapest route, and on lava levels the 3-star walk).
+- **Front:** an inventory-style header (level, starting hearts, and exactly how many hearts lost earns each star), and the board filling the rest of the page, with a blank signpost on every spot and START marked. To fill the page, the sheet pulls spots together sideways and spreads them apart vertically, re-laying out the labels.
+- **Back:** planning with Dijkstra: the five steps, then a notebook with big cells for dry-erase markers on a laminated sheet (two side-by-side tables on bigger levels), and an upside-down answer key (torch order, the cheapest route, and on lava levels the 3-star walk).
 
 Pieces aren't printed. Play uses a villager, a zombie, heart tokens, a torch for every spot, and lava tokens on lava levels.
 
